@@ -145,16 +145,46 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
     /// optional-chained, so firing before buildLayout has given a
     /// view its layer is a no-op.
     private func refreshChromeSurfaces() {
-        view.layer?.backgroundColor = SNTheme.panelBackground.cgColor
-        pillView.layer?.backgroundColor = SNTheme.headerPillBackground.cgColor
-        pillView.layer?.borderColor = SNTheme.headerPillBorder.cgColor
-        for button in pillButtons {
-            button.layer?.backgroundColor = SNTheme.pillButtonBackground.cgColor
+        // Bake inside the root view's own appearance: a bake resolves
+        // against the ambient drawing appearance, which during an
+        // appearance-change callback may still be the OLD one — the
+        // Nov 28 mismatch (frozen surfaces, live text) came from
+        // exactly that.
+        view.bakeWithOwnAppearance {
+            view.layer?.backgroundColor = SNTheme.panelBackground.cgColor
+            pillView.layer?.backgroundColor = SNTheme.headerPillBackground.cgColor
+            pillView.layer?.borderColor = SNTheme.headerPillBorder.cgColor
+            for button in pillButtons {
+                button.layer?.backgroundColor = SNTheme.pillButtonBackground.cgColor
+            }
+            railBorder.layer?.backgroundColor = SNTheme.hairline.cgColor
+            bottomRule.layer?.backgroundColor = SNTheme.panelBottomBorder.cgColor
+            panelEdgeBorder.layer?.backgroundColor = SNTheme.panelEdgeBorder.cgColor
+            dropOverlay.layer?.backgroundColor = SNTheme.dropTargetBackground.cgColor
         }
-        railBorder.layer?.backgroundColor = SNTheme.hairline.cgColor
-        bottomRule.layer?.backgroundColor = SNTheme.panelBottomBorder.cgColor
-        panelEdgeBorder.layer?.backgroundColor = SNTheme.panelEdgeBorder.cgColor
-        dropOverlay.layer?.backgroundColor = SNTheme.dropTargetBackground.cgColor
+    }
+
+    /// Re-bakes every appearance-sensitive surface in the panel —
+    /// chrome, cards, and rows — inside each view's own appearance.
+    /// PanelController calls this on every show: a flip that happened
+    /// while the panel was hidden (or before it was ever built) can
+    /// then never greet the user as a mismatched panel.
+    func refreshAppearanceSurfaces() {
+        refreshChromeSurfaces()
+        rebakeSurfaces(in: view)
+    }
+
+    private func rebakeSurfaces(in view: NSView) {
+        switch view {
+        case let card as NoteCardView: card.refreshAppearanceSurfaces()
+        case let row as FolderRowView: row.refreshAppearanceSurfaces()
+        case let row as UtilityRowView: row.refreshAppearanceSurfaces()
+        case let row as TrashRowView: row.refreshAppearanceSurfaces()
+        case let row as RailRowView: row.refreshAppearanceSurfaces()
+        case let row as CompactRowView: row.refreshAppearanceSurfaces()
+        default: break
+        }
+        for subview in view.subviews { rebakeSurfaces(in: subview) }
     }
 
     // MARK: Layout
@@ -1750,10 +1780,15 @@ private final class CompactRowView: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        // The state styling bakes CGColors from dynamic theme
-        // colors; re-apply the current state's styling so it
-        // resolves under the new appearance.
-        setSelected(isSelected)
+        refreshAppearanceSurfaces()
+    }
+
+    /// Re-applies the current selection styling, baking inside the
+    /// row's own appearance (the state styling bakes CGColors from
+    /// dynamic theme colors). Also called by the controller's
+    /// show-time surface refresh.
+    func refreshAppearanceSurfaces() {
+        bakeWithOwnAppearance { setSelected(isSelected) }
     }
 
     private static let timeFormatter: DateFormatter = {
@@ -1789,7 +1824,7 @@ private final class RailRowView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = 7
-        refreshSurfaces()
+        refreshAppearanceSurfaces()
 
         let glyph = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
         glyph.contentTintColor = selected ? SNTheme.accent : SNTheme.secondaryText
@@ -1837,16 +1872,19 @@ private final class RailRowView: NSView {
 
     /// The selected row's accent wash is a dynamic theme color baked
     /// into the layer; re-bake it when the appearance flips, like the
-    /// other row classes (v0.7.1).
-    private func refreshSurfaces() {
-        if isSelected {
-            layer?.backgroundColor = SNTheme.accent.withAlphaComponent(0.16).cgColor
+    /// other row classes (v0.7.1) — inside the row's own appearance,
+    /// so the bake can't land on the wrong variant (v0.7.3).
+    func refreshAppearanceSurfaces() {
+        bakeWithOwnAppearance {
+            if isSelected {
+                layer?.backgroundColor = SNTheme.accent.withAlphaComponent(0.16).cgColor
+            }
         }
     }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        refreshSurfaces()
+        refreshAppearanceSurfaces()
     }
 
     @objc private func rowClicked() { onOpen?() }
@@ -1879,7 +1917,7 @@ private final class FolderRowView: NSView {
         // tile with a folder glyph carries the row instead.
         tile.wantsLayer = true
         tile.layer?.cornerRadius = 8
-        refreshSurfaces()
+        refreshAppearanceSurfaces()
         tile.translatesAutoresizingMaskIntoConstraints = false
         let glyph = NSImageView(image: NSImage(systemSymbolName: "folder", accessibilityDescription: nil) ?? NSImage())
         glyph.contentTintColor = SNTheme.accent
@@ -1957,15 +1995,18 @@ private final class FolderRowView: NSView {
     /// the dynamic color's then-current variant, so this runs at
     /// build time and again on every appearance change — otherwise
     /// a row built in light mode keeps its white card surface under
-    /// dark mode's near-white name text.
-    private func refreshSurfaces() {
-        layer?.backgroundColor = SNTheme.cardBackground.cgColor
-        tile.layer?.backgroundColor = SNTheme.accentSoftBackground.cgColor
+    /// dark mode's near-white name text. Bakes resolve inside the
+    /// row's own appearance (v0.7.3).
+    func refreshAppearanceSurfaces() {
+        bakeWithOwnAppearance {
+            layer?.backgroundColor = SNTheme.cardBackground.cgColor
+            tile.layer?.backgroundColor = SNTheme.accentSoftBackground.cgColor
+        }
     }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        refreshSurfaces()
+        refreshAppearanceSurfaces()
     }
 
     @objc private func rowClicked() { onOpen?() }
@@ -1997,7 +2038,7 @@ private final class UtilityRowView: NSView {
 
         tile.wantsLayer = true
         tile.layer?.cornerRadius = 8
-        refreshSurfaces()
+        refreshAppearanceSurfaces()
         tile.translatesAutoresizingMaskIntoConstraints = false
         let glyph = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
         glyph.contentTintColor = SNTheme.accent
@@ -2048,16 +2089,18 @@ private final class UtilityRowView: NSView {
     }
 
     /// (Re)applies the layer-baked theme surfaces — see
-    /// FolderRowView.refreshSurfaces for why this must run again on
-    /// every appearance change, not just at build time.
-    private func refreshSurfaces() {
-        layer?.backgroundColor = SNTheme.cardBackground.cgColor
-        tile.layer?.backgroundColor = SNTheme.accentSoftBackground.cgColor
+    /// FolderRowView.refreshAppearanceSurfaces for why this must run
+    /// again on every appearance change, not just at build time.
+    func refreshAppearanceSurfaces() {
+        bakeWithOwnAppearance {
+            layer?.backgroundColor = SNTheme.cardBackground.cgColor
+            tile.layer?.backgroundColor = SNTheme.accentSoftBackground.cgColor
+        }
     }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        refreshSurfaces()
+        refreshAppearanceSurfaces()
     }
 
     @objc private func rowClicked() { onOpen?() }
@@ -2090,7 +2133,7 @@ private final class TrashRowView: NSView {
         layer?.shadowOpacity = 0.06
         layer?.shadowRadius = 1.5
         layer?.shadowOffset = NSSize(width: 0, height: -1)
-        refreshSurfaces()
+        refreshAppearanceSurfaces()
 
         let title = NSTextField(labelWithString: note.title)
         title.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
@@ -2150,16 +2193,19 @@ private final class TrashRowView: NSView {
     }
 
     /// (Re)applies the layer-baked theme surface — see
-    /// FolderRowView.refreshSurfaces for why this must run again on
-    /// every appearance change. The hover state lifts the row to the
-    /// focused-card surface; both are dynamic theme colours.
-    private func refreshSurfaces() {
-        layer?.backgroundColor = (isHovered ? SNTheme.cardFocusedBackground : SNTheme.cardBackground).cgColor
+    /// FolderRowView.refreshAppearanceSurfaces for why this must run
+    /// again on every appearance change. The hover state lifts the
+    /// row to the focused-card surface; both are dynamic theme
+    /// colours, baked inside the row's own appearance (v0.7.3).
+    func refreshAppearanceSurfaces() {
+        bakeWithOwnAppearance {
+            layer?.backgroundColor = (isHovered ? SNTheme.cardFocusedBackground : SNTheme.cardBackground).cgColor
+        }
     }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        refreshSurfaces()
+        refreshAppearanceSurfaces()
     }
 
     override func updateTrackingAreas() {
@@ -2173,13 +2219,13 @@ private final class TrashRowView: NSView {
     override func mouseEntered(with event: NSEvent) {
         super.mouseEntered(with: event)
         isHovered = true
-        refreshSurfaces()
+        refreshAppearanceSurfaces()
     }
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
         isHovered = false
-        refreshSurfaces()
+        refreshAppearanceSurfaces()
     }
 
     @objc private func restoreClicked() { onRestore?() }

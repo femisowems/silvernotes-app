@@ -7,6 +7,25 @@ extension NSPasteboard.PasteboardType {
     static let snNote = NSPasteboard.PasteboardType("com.starterdev.silvernotes.note")
 }
 
+/// Read-more cap policy (v0.7.3, Femi's suggestion of Nov 28): a note
+/// whose text is taller than the cap renders at the cap in the list,
+/// with a "Read more" row to expand it fully — so one long note can
+/// never dominate the panel or trap the scroll. Editing always
+/// uncaps (you can't edit what you can't see), and a manual expand
+/// holds until "Show less". Pure value math, unit-tested.
+enum NoteTextCap {
+    static let maxVisibleHeight: CGFloat = 300
+
+    static func isCapped(fullHeight: CGFloat, expanded: Bool, isEditing: Bool) -> Bool {
+        fullHeight > maxVisibleHeight && !expanded && !isEditing
+    }
+
+    static func visibleHeight(fullHeight: CGFloat, expanded: Bool, isEditing: Bool) -> CGFloat {
+        isCapped(fullHeight: fullHeight, expanded: expanded, isEditing: isEditing)
+            ? maxVisibleHeight : fullHeight
+    }
+}
+
 /// One note card in the stack. The card is the editor: it hosts a
 /// NoteTextView, an attachments area, and the per-note footer
 /// (Aa · pin · gear · timestamp · share · trash).
@@ -40,7 +59,7 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     }
 
     private let textView = NoteTextView()
-    private let textScroll = NSScrollView()
+    private let textScroll = PassthroughScrollView()
     private let foldedLabel = NSTextField(labelWithString: "")
     private let attachmentsStack = NSStackView()
     private let footerView = FooterStripView()
@@ -73,6 +92,21 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     private let addItemButton = NSButton(title: "+ Add item", target: nil, action: nil)
     private var addItemHeightConstraint: NSLayoutConstraint!
     private var footerTopConstraint: NSLayoutConstraint!
+    /// "Read more / Show less" row (v0.7.3): sits between the Add-item
+    /// row and the footer on notes taller than the cap; same collapse
+    /// mechanics as the Add-item row.
+    private let readMoreButton = NSButton(title: "Read more", target: nil, action: nil)
+    private var readMoreHeightConstraint: NSLayoutConstraint!
+    /// Session-only (never persisted, like folding): the user has
+    /// expanded this oversize note past the cap.
+    private var isOversizeExpanded = false
+    /// The text's full laid-out height at the current width, before
+    /// the Read-more cap is applied.
+    private var fullTextHeight: CGFloat = 28
+    /// True while this card's gear menu is open: the card keeps an
+    /// accent ring so the menu's owner is never ambiguous (Nov 28 —
+    /// the menu opens over neighbouring notes).
+    private var isMenuHighlighted = false
     /// Hover delete for task lines (v0.7.2): a small × floated at the
     /// card's right edge, vertically aligned with the hovered task.
     private let taskDeleteButton = NSButton(title: "×", target: nil, action: nil)
@@ -198,6 +232,20 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         addSubview(addItemButton)
         addItemHeightConstraint = addItemButton.heightAnchor.constraint(equalToConstant: 0)
 
+        // "Read more / Show less" (v0.7.3): same row treatment as
+        // Add item; shown only on notes taller than the cap.
+        readMoreButton.target = self
+        readMoreButton.action = #selector(toggleReadMore)
+        readMoreButton.bezelStyle = .inline
+        readMoreButton.isBordered = false
+        readMoreButton.font = NSFont.systemFont(ofSize: 11)
+        readMoreButton.contentTintColor = SNTheme.tertiaryText
+        readMoreButton.alignment = .left
+        readMoreButton.translatesAutoresizingMaskIntoConstraints = false
+        readMoreButton.isHidden = true
+        addSubview(readMoreButton)
+        readMoreHeightConstraint = readMoreButton.heightAnchor.constraint(equalToConstant: 0)
+
         // Hover × for task lines (v0.7.2): frame-positioned over the
         // text area's right edge; updateTaskDeleteButton() places it.
         taskDeleteButton.target = self
@@ -225,7 +273,7 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         // The footer hangs below the (collapsible) Add-item row;
         // updateAddItemVisibility adjusts this constant so a hidden
         // row leaves the footer's spacing exactly as it was before.
-        footerTopConstraint = footerView.topAnchor.constraint(equalTo: addItemButton.bottomAnchor, constant: 0)
+        footerTopConstraint = footerView.topAnchor.constraint(equalTo: readMoreButton.bottomAnchor, constant: 0)
         // Card padding per the rendered package (audit 1.6): 11 top /
         // 13 sides / 7 bottom. The text view's own 6 pt inset counts
         // toward the top and sides: 5 + 6 = 11, 7 + 6 = 13.
@@ -262,6 +310,10 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
             addItemButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 13),
             addItemHeightConstraint,
 
+            readMoreButton.topAnchor.constraint(equalTo: addItemButton.bottomAnchor, constant: 2),
+            readMoreButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 13),
+            readMoreHeightConstraint,
+
             footerTopConstraint,
             footerView.leadingAnchor.constraint(equalTo: leadingAnchor),
             footerView.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -275,6 +327,14 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         ])
 
         footerView.onDoubleClick = { [weak self] in self?.toggleFold() }
+        footerView.onFocusRequest = { [weak self] in
+            // A plain click on the bottom strip puts the caret at the
+            // end of the note (v0.7.3): the strip used to be a dead
+            // zone for editing, and it is where clicks naturally land.
+            guard let self = self, !self.isTrashMode,
+                  self.lastConfiguredNote?.isFolded == false else { return }
+            self.focusEditor()
+        }
         footerView.onDragInitiated = { [weak self] event in
             guard let self = self else { return }
             self.onReorderDragBegan?(self, event)
@@ -290,15 +350,23 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        applyCardSurface()
-        // The footer hairline bakes its CGColor the same way the
-        // card surface does; re-apply it alongside. The configured
-        // note's colour treatment (full-card tint / left-bar strip)
-        // is re-applied too — applyColour re-derives surfaceColor
-        // from the dynamic tint and ends in applyCardSurface.
-        footerRule.layer?.backgroundColor = SNTheme.hairline.cgColor
-        if let note = lastConfiguredNote {
-            applyColour(note)
+        refreshAppearanceSurfaces()
+    }
+
+    /// Re-bakes every layer surface this card owns, resolved inside
+    /// the card's OWN effective appearance (see
+    /// NSView.bakeWithOwnAppearance): the surface, the footer
+    /// hairline, and the configured note's colour treatment (full-card
+    /// tint / left-bar strip, via applyColour). Runs on an appearance
+    /// flip and again whenever the panel is shown, so a card can
+    /// never sit in the wrong appearance's colours.
+    func refreshAppearanceSurfaces() {
+        bakeWithOwnAppearance {
+            applyCardSurface()
+            footerRule.layer?.backgroundColor = SNTheme.hairline.cgColor
+            if let note = lastConfiguredNote {
+                applyColour(note)
+            }
         }
     }
 
@@ -308,8 +376,13 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     /// 0 1 3 rgba(0,0,0,.4). (CSS blur radii are halved into
     /// shadowRadius, the usual Core Animation approximation.)
     private func applyCardSurface() {
-        layer?.backgroundColor = surfaceColor.cgColor
-        softShadowLayer.backgroundColor = surfaceColor.cgColor
+        // Resolve the surface colour inside the card's own appearance:
+        // callers include layout and configuration passes where the
+        // ambient drawing appearance may not be this card's.
+        bakeWithOwnAppearance {
+            layer?.backgroundColor = surfaceColor.cgColor
+            softShadowLayer.backgroundColor = surfaceColor.cgColor
+        }
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         if dark {
             layer?.shadowColor = NSColor.black.cgColor
@@ -446,6 +519,7 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         updateTextHeight()
         lastConfiguredNote = note
         updateAddItemVisibility(for: note)
+        updateReadMoreVisibility(for: note)
     }
 
     func reloadFromStore() {
@@ -477,6 +551,7 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         }
         hideTaskDeleteButton()
         updateAddItemVisibility(for: note)
+        updateReadMoreVisibility(for: note)
     }
 
     /// Applies the note's colour in the Appearance pane's chosen style:
@@ -486,7 +561,9 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     private func applyColour(_ note: SNNote) {
         if Preferences.colorStyle == .leftBar, note.color != .none {
             colorStrip.isHidden = false
-            colorStrip.layer?.backgroundColor = SNTheme.tint(for: note.color).cgColor
+            bakeWithOwnAppearance {
+                colorStrip.layer?.backgroundColor = SNTheme.tint(for: note.color).cgColor
+            }
             surfaceColor = isEditing ? SNTheme.cardFocusedBackground : SNTheme.cardBackground
         } else {
             colorStrip.isHidden = true
@@ -500,7 +577,10 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     private func applyTrashMode() {
         textView.isEditable = !isTrashMode
         if isTrashMode { hideTaskDeleteButton() }
-        if let note = lastConfiguredNote { updateAddItemVisibility(for: note) }
+        if let note = lastConfiguredNote {
+            updateAddItemVisibility(for: note)
+            updateReadMoreVisibility(for: note)
+        }
     }
 
     /// The "+ Add item" row shows only where appending a task makes
@@ -515,7 +595,7 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
             && (note?.taskProgress.total ?? 0) > 0
         addItemButton.isHidden = !visible
         addItemHeightConstraint?.constant = visible ? 16 : 0
-        footerTopConstraint?.constant = visible ? 2 : 0
+        updateFooterTopSpacing()
     }
 
     /// Appends a fresh empty task at the end of the body and puts the
@@ -538,11 +618,17 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     func textDidBeginEditing(_ notification: Notification) {
         isEditing = true
         applyFocusAppearance()
+        // Editing uncaps an oversize note (NoteTextCap): the full
+        // text must be reachable while typing.
+        updateTextHeight()
     }
 
     func textDidEndEditing(_ notification: Notification) {
         isEditing = false
         applyFocusAppearance()
+        // Re-apply the Read-more cap now that editing has ended
+        // (unless the user expanded the note manually).
+        updateTextHeight()
     }
 
     /// The card being edited gets the design package's focus treatment:
@@ -551,13 +637,24 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     /// cards have no border at all (audit 2.28).
     private func applyFocusAppearance() {
         guard let note = lastConfiguredNote else { return }
-        if isEditing {
+        refreshCardBorder()
+        applyColour(note)
+    }
+
+    /// The 2 pt accent ring shows while the card is being edited OR
+    /// while its gear menu is open (so the menu's owner is obvious).
+    private func refreshCardBorder() {
+        if isEditing || isMenuHighlighted {
             layer?.borderWidth = 2
             layer?.borderColor = SNTheme.accentRing.cgColor
         } else {
             layer?.borderWidth = 0
         }
-        applyColour(note)
+    }
+
+    private func setMenuHighlight(_ on: Bool) {
+        isMenuHighlighted = on
+        refreshCardBorder()
     }
 
     // MARK: Text sizing
@@ -584,7 +681,38 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         layoutManager.ensureLayout(for: container)
         let used = layoutManager.usedRect(for: container)
         let height = ceil(used.height) + textView.textContainerInset.height * 2
-        textHeightConstraint.constant = max(28, height)
+        fullTextHeight = max(28, height)
+        textHeightConstraint.constant = NoteTextCap.visibleHeight(
+            fullHeight: fullTextHeight, expanded: isOversizeExpanded, isEditing: isEditing)
+        updateReadMoreVisibility(for: lastConfiguredNote)
+    }
+
+    /// The Read-more row shows on any unfolded, non-Trash note whose
+    /// full text is taller than the cap — as "Read more" while capped,
+    /// "Show less" once expanded. Its height collapse shares the
+    /// footer's top-spacing bookkeeping with the Add-item row.
+    private func updateReadMoreVisibility(for note: SNNote?) {
+        let visible = !isTrashMode
+            && note?.isFolded == false
+            && fullTextHeight > NoteTextCap.maxVisibleHeight
+        readMoreButton.isHidden = !visible
+        readMoreHeightConstraint?.constant = visible ? 16 : 0
+        if visible {
+            readMoreButton.title = isOversizeExpanded ? "Show less" : "Read more"
+        }
+        updateFooterTopSpacing()
+    }
+
+    /// The footer sits 2 pt below whichever optional row (Add item,
+    /// Read more) is lowest and visible, and flush when both are gone.
+    private func updateFooterTopSpacing() {
+        let anyRowVisible = !addItemButton.isHidden || !readMoreButton.isHidden
+        footerTopConstraint?.constant = anyRowVisible ? 2 : 0
+    }
+
+    @objc private func toggleReadMore() {
+        isOversizeExpanded.toggle()
+        updateTextHeight()
     }
 
     // MARK: NSTextViewDelegate
@@ -790,6 +918,39 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         window?.makeFirstResponder(textView)
     }
 
+    /// Clicks that land on the card's own chrome — the padding, the
+    /// progress row, gaps between attachments — reach the card itself
+    /// rather than the text view. They used to die there (v0.7.3:
+    /// Femi clicked cards repeatedly and never landed in the editor);
+    /// now they put the caret at the nearest text position, like
+    /// clicking the text itself. Interactive subviews (footer
+    /// buttons, checkboxes, attachment cards) keep their own clicks.
+    override func mouseDown(with event: NSEvent) {
+        if !isTrashMode, lastConfiguredNote?.isFolded == false {
+            focusEditorAtNearestPosition(to: convert(event.locationInWindow, from: nil))
+            return
+        }
+        super.mouseDown(with: event)
+    }
+
+    /// Focuses the editor with the caret at the text position nearest
+    /// the given point in card coordinates (the same window →
+    /// container → character-index math as the checkbox click path).
+    private func focusEditorAtNearestPosition(to pointInCard: NSPoint) {
+        guard let layoutManager = textView.layoutManager, let container = textView.textContainer else {
+            focusEditor()
+            return
+        }
+        var pointInContainer = textView.convert(pointInCard, from: self)
+        pointInContainer.x -= textView.textContainerInset.width
+        pointInContainer.y -= textView.textContainerInset.height
+        layoutManager.ensureLayout(for: container)
+        var fraction: CGFloat = 0
+        let charIndex = layoutManager.characterIndex(for: pointInContainer, in: container,
+                                                      fractionOfDistanceBetweenInsertionPoints: &fraction)
+        focusEditor(cursorAt: charIndex)
+    }
+
     /// Focuses the editor, placing the cursor at the end of the text —
     /// or at `cursorAt` (a character offset, clamped to the text) when
     /// the caller knows a better spot: a fresh checklist note wants
@@ -870,6 +1031,10 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     @objc private func showGearMenu(_ sender: NSButton) {
         onBecomeActive?(self)
         let note = store.note(id: noteID)
+        // The menu opens over the notes below this one; keep the
+        // accent ring on THIS card while it is open so its owner is
+        // never in doubt (Nov 28).
+        setMenuHighlight(true)
         GearMenu.show(relativeTo: sender,
                       isPinned: note?.isPinned ?? false,
                       isFolded: note?.isFolded ?? false,
@@ -898,7 +1063,8 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
                             self.reloadFromStore()
                         },
                         onClearCompletedTasks: { [weak self] in self?.clearCompletedTasks() },
-                        onExport: { [weak self] in self?.exportNote() }
+                        onExport: { [weak self] in self?.exportNote() },
+                        onDismiss: { [weak self] in self?.setMenuHighlight(false) }
                       ))
     }
 
@@ -1312,6 +1478,11 @@ final class HoverFooterButton: NSButton {
 final class FooterStripView: NSView {
     var onDoubleClick: (() -> Void)?
     var onDragInitiated: ((NSEvent) -> Void)?
+    /// A plain single click on the strip asks the card to focus its
+    /// editor (v0.7.3). Fires on mouse-down, so it composes with the
+    /// strip's other gestures: a double-click still folds (focus
+    /// first is harmless) and a press-hold-drag still reorders.
+    var onFocusRequest: (() -> Void)?
     private var downTimestamp: TimeInterval = 0
     private var downLocation: NSPoint = .zero
     private var dragStarted = false
@@ -1321,6 +1492,7 @@ final class FooterStripView: NSView {
             onDoubleClick?()
             return
         }
+        onFocusRequest?()
         downTimestamp = event.timestamp
         downLocation = event.locationInWindow
         dragStarted = false

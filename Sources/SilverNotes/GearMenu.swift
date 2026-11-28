@@ -22,11 +22,16 @@ final class GearMenu: NSObject {
         var onMode: (NoteMode) -> Void
         var onClearCompletedTasks: () -> Void
         var onExport: () -> Void
+        /// Called on EVERY dismissal (action chosen, click-away, Esc,
+        /// replaced by another menu) — the card uses it to drop the
+        /// owner highlight it shows while its menu is open.
+        var onDismiss: (() -> Void)? = nil
     }
 
     private static let shared = GearMenu()
     private var panel: NSPanel?
     private var actions: Actions?
+    private var dismissCallback: (() -> Void)?
     private var globalClickMonitor: Any?
     private var localClickMonitor: Any?
     private var localKeyMonitor: Any?
@@ -52,6 +57,7 @@ final class GearMenu: NSObject {
                          actions: Actions) {
         dismiss(runAction: nil)
         self.actions = actions
+        self.dismissCallback = actions.onDismiss
 
         let content = NSView()
         content.wantsLayer = true
@@ -207,17 +213,34 @@ final class GearMenu: NSObject {
         }
     }
 
-    /// Below the anchor button, flipped above it when the screen's
-    /// bottom is too close; shifted left if it would run off the edge.
+    /// Below the anchor button, flipped above it when the PANEL's
+    /// bottom edge is too close (v0.7.3: the boundary used to be the
+    /// screen's, so near the panel's bottom the menu opened downward
+    /// over the notes below and read as belonging to them); shifted
+    /// left if it would run off the edge.
     private func position(_ panel: NSPanel, size: NSSize, relativeTo anchor: NSView) {
         guard let window = anchor.window else { return }
         let anchorScreen = window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
         let visible = (window.screen ?? NSScreen.main)?.visibleFrame ?? anchorScreen
-        var x = anchorScreen.minX
-        if x + size.width > visible.maxX - 4 { x = visible.maxX - size.width - 4 }
-        var y = anchorScreen.minY - 4 - size.height
-        if y < visible.minY + 4 { y = anchorScreen.maxY + 4 }
-        panel.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: false)
+        let panelBounds = visible.intersection(window.frame)
+        let boundary = panelBounds.isNull || panelBounds.isEmpty ? visible : panelBounds
+        let origin = GearMenu.menuOrigin(anchorScreenRect: anchorScreen, boundary: boundary, size: size)
+        panel.setFrame(NSRect(origin: origin, size: size), display: false)
+    }
+
+    /// Where the menu's frame origin goes: below the anchor when it
+    /// fits inside the boundary, above it when below doesn't fit but
+    /// above does, below again (overflowing) when neither fits.
+    /// Shifted left when it would run past the boundary's right edge.
+    /// Pure frame math, unit-tested.
+    static func menuOrigin(anchorScreenRect: NSRect, boundary: NSRect, size: NSSize) -> NSPoint {
+        var x = anchorScreenRect.minX
+        if x + size.width > boundary.maxX - 4 { x = boundary.maxX - size.width - 4 }
+        let belowY = anchorScreenRect.minY - 4 - size.height
+        if belowY >= boundary.minY + 4 { return NSPoint(x: x, y: belowY) }
+        let aboveY = anchorScreenRect.maxY + 4
+        if aboveY + size.height <= boundary.maxY - 4 { return NSPoint(x: x, y: aboveY) }
+        return NSPoint(x: x, y: belowY)
     }
 
     private func swatchRow(active: NoteColorToken) -> NSView {
@@ -269,6 +292,9 @@ final class GearMenu: NSObject {
         if let monitor = localKeyMonitor { NSEvent.removeMonitor(monitor); localKeyMonitor = nil }
         panel?.orderOut(nil)
         panel = nil
+        let onDismiss = dismissCallback
+        dismissCallback = nil
+        onDismiss?()
         // Keep the panel's auto-hide suspended a beat past dismissal so
         // the click that closed the menu doesn't also close the panel.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
