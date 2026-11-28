@@ -1,5 +1,17 @@
 import AppKit
 
+/// A scroll view that never scrolls itself: wheel events pass up the
+/// responder chain to the panel's outer list scroll view. A note
+/// card's text lives in one of these (the card sizes to its content;
+/// the list does the scrolling) — a stock NSScrollView here swallows
+/// every wheel event over a card, which is why scrolling felt broken
+/// whenever the pointer was over a note (Femi, Nov 28).
+final class PassthroughScrollView: NSScrollView {
+    override func scrollWheel(with event: NSEvent) {
+        nextResponder?.scrollWheel(with: event)
+    }
+}
+
 /// The in-card editor for SilverNotes v0.1.0. The card IS the editor:
 /// this text view holds the note's source text and renders hidden Markdown
 /// by applying attributes only (see MarkdownEngine). Characters are never
@@ -155,9 +167,30 @@ final class NoteTextView: NSTextView {
         refreshRendering()
     }
 
+    // MARK: Scrolling
+
+    /// The card is sized to its full content, so this view never
+    /// scrolls itself — the panel's list scroll view does. NSTextView's
+    /// own scrollWheel would target the card's inner (non-scrolling)
+    /// scroll view and eat the event; forward it up the chain instead,
+    /// so the wheel works the same over a note as over the gaps
+    /// between notes (Femi, Nov 28: "tough scrolling within a note").
+    override func scrollWheel(with event: NSEvent) {
+        nextResponder?.scrollWheel(with: event)
+    }
+
     // MARK: Task checkbox clicks
 
     override func mouseDown(with event: NSEvent) {
+        // Take keyboard focus explicitly. On Femi's machine, clicks on
+        // a card repeatedly failed to land him in the editor even
+        // though buttons and menus worked — the text view never
+        // became first responder through the normal path. Forcing it
+        // here (and from the card's own click handling) removes the
+        // reliance on that path entirely (Nov 28).
+        if let window = window, window.firstResponder !== self {
+            window.makeFirstResponder(self)
+        }
         if event.clickCount == 1, mode == .standard, let layoutManager = layoutManager, let container = textContainer {
             let point = convert(event.locationInWindow, from: nil)
             var pointInContainer = point
