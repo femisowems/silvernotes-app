@@ -45,10 +45,15 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
     private let panelEdgeBorder = NSView()
     private var panelEdgeLeadingConstraint: NSLayoutConstraint!
     private var panelEdgeTrailingConstraint: NSLayoutConstraint!
-    private let backButton = NSButton()
+    private let backButton = PillButton()
     private let titleLabel = NSTextField(labelWithString: "Folders")
     private let searchField = NSSearchField()
-    private let newButton = NSButton()
+    private var searchButton: PillButton!
+    private let newButton = PillButton()
+    /// Tiny chevron beside the + button when it opens the note-kind
+    /// menu (v0.7.5); width-collapsed in every other presentation.
+    private let newButtonChevron = NSImageView()
+    private var newButtonChevronWidthConstraint: NSLayoutConstraint!
     /// Every button passed to stylePillButton, so an appearance
     /// change can re-bake their layer backgrounds (see
     /// refreshChromeSurfaces).
@@ -155,7 +160,11 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
             pillView.layer?.backgroundColor = SNTheme.headerPillBackground.cgColor
             pillView.layer?.borderColor = SNTheme.headerPillBorder.cgColor
             for button in pillButtons {
-                button.layer?.backgroundColor = SNTheme.pillButtonBackground.cgColor
+                if let pill = button as? PillButton {
+                    pill.refreshFill()
+                } else {
+                    button.layer?.backgroundColor = SNTheme.pillButtonBackground.cgColor
+                }
             }
             railBorder.layer?.backgroundColor = SNTheme.hairline.cgColor
             bottomRule.layer?.backgroundColor = SNTheme.panelBottomBorder.cgColor
@@ -194,11 +203,23 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         button.bezelStyle = .inline
         button.isBordered = false
         button.wantsLayer = true
-        button.layer?.cornerRadius = 12
-        button.layer?.backgroundColor = SNTheme.pillButtonBackground.cgColor
-        button.contentTintColor = SNTheme.primaryText
+        button.layer?.cornerRadius = 14
         button.translatesAutoresizingMaskIntoConstraints = false
+        if let pill = button as? PillButton {
+            pill.refreshFill()
+        } else {
+            button.layer?.backgroundColor = SNTheme.pillButtonBackground.cgColor
+            button.contentTintColor = SNTheme.primaryText
+        }
         pillButtons.append(button)
+    }
+
+    /// SF Symbols for the pill at the design's 13 pt, semibold — the
+    /// regular-weight glyphs read as decoration, not controls
+    /// (v0.7.5 affordance pass).
+    private func pillSymbol(_ name: String, accessibility: String) -> NSImage? {
+        NSImage(systemSymbolName: name, accessibilityDescription: accessibility)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 13, weight: .semibold))
     }
 
     /// Small square bottom-bar button (24×24, radius 6 — the package's
@@ -267,7 +288,7 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         // The header is a floating pill (design package): full pill
         // radius, its own surface, the folder name in bold 13.
         pillView.wantsLayer = true
-        pillView.layer?.cornerRadius = 18
+        pillView.layer?.cornerRadius = 20
         pillView.layer?.backgroundColor = SNTheme.headerPillBackground.cgColor
         pillView.layer?.borderWidth = 1
         pillView.layer?.borderColor = SNTheme.headerPillBorder.cgColor
@@ -278,7 +299,7 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         pillView.translatesAutoresizingMaskIntoConstraints = false
         headerView.addSubview(pillView)
 
-        backButton.image = NSImage(systemSymbolName: "chevron.left", accessibilityDescription: "Back")
+        backButton.image = pillSymbol("chevron.left", accessibility: "Back")
         backButton.target = self
         backButton.action = #selector(goBack)
         stylePillButton(backButton)
@@ -297,15 +318,26 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         searchField.translatesAutoresizingMaskIntoConstraints = false
         pillView.addSubview(searchField)
 
-        let searchButton = NSButton(image: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "Search") ?? NSImage(),
-                                    target: self, action: #selector(toggleSearchField))
+        searchButton = PillButton(image: pillSymbol("magnifyingglass", accessibility: "Search") ?? NSImage(),
+                                  target: self, action: #selector(toggleSearchField))
         stylePillButton(searchButton)
         pillView.addSubview(searchButton)
 
-        newButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "New")
+        newButton.image = pillSymbol("plus", accessibility: "New note")
         newButton.target = self
         newButton.action = #selector(primaryAddAction)
         stylePillButton(newButton)
+
+        // Menu chevron beside the + button (v0.7.5): shown only when
+        // the button opens the note-kind menu; applyHeaderAction
+        // drives its width (10 shown, 0 collapsed).
+        newButtonChevron.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 8, weight: .bold))
+        newButtonChevron.contentTintColor = SNTheme.tertiaryText
+        newButtonChevron.imageScaling = .scaleProportionallyDown
+        newButtonChevron.translatesAutoresizingMaskIntoConstraints = false
+        newButtonChevron.isHidden = true
+        pillView.addSubview(newButtonChevron)
         pillView.addSubview(newButton)
 
         // Under-pill caption: a green dot + the local-first note.
@@ -426,10 +458,11 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         dropOverlayLabel.translatesAutoresizingMaskIntoConstraints = false
         dropOverlay.addSubview(dropOverlayLabel)
 
-        headerHeightConstraint = headerView.heightAnchor.constraint(equalToConstant: 72)
-        backButtonWidthConstraint = backButton.widthAnchor.constraint(equalToConstant: 24)
+        headerHeightConstraint = headerView.heightAnchor.constraint(equalToConstant: 76)
+        backButtonWidthConstraint = backButton.widthAnchor.constraint(equalToConstant: 28)
         titleToBackConstraint = titleLabel.leadingAnchor.constraint(equalTo: backButton.trailingAnchor, constant: 8)
         titleToPillConstraint = titleLabel.leadingAnchor.constraint(equalTo: pillView.leadingAnchor, constant: 12)
+        newButtonChevronWidthConstraint = newButtonChevron.widthAnchor.constraint(equalToConstant: 0)
         NSLayoutConstraint.activate([
             headerView.topAnchor.constraint(equalTo: column.topAnchor),
             headerView.leadingAnchor.constraint(equalTo: column.leadingAnchor),
@@ -439,7 +472,7 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
             pillView.topAnchor.constraint(equalTo: headerView.topAnchor, constant: 12),
             pillView.leadingAnchor.constraint(equalTo: headerView.leadingAnchor, constant: 12),
             pillView.trailingAnchor.constraint(equalTo: headerView.trailingAnchor, constant: -12),
-            pillView.heightAnchor.constraint(equalToConstant: 36),
+            pillView.heightAnchor.constraint(equalToConstant: 40),
 
             captionLabel.topAnchor.constraint(equalTo: pillView.bottomAnchor, constant: 6),
             captionLabel.leadingAnchor.constraint(equalTo: headerView.leadingAnchor, constant: 16),
@@ -447,7 +480,7 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
             backButton.leadingAnchor.constraint(equalTo: pillView.leadingAnchor, constant: 12),
             backButton.centerYAnchor.constraint(equalTo: pillView.centerYAnchor),
             backButtonWidthConstraint,
-            backButton.heightAnchor.constraint(equalToConstant: 24),
+            backButton.heightAnchor.constraint(equalToConstant: 28),
 
             titleToBackConstraint,
             titleLabel.centerYAnchor.constraint(equalTo: pillView.centerYAnchor),
@@ -462,13 +495,18 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
 
             newButton.trailingAnchor.constraint(equalTo: pillView.trailingAnchor, constant: -8),
             newButton.centerYAnchor.constraint(equalTo: pillView.centerYAnchor),
-            newButton.widthAnchor.constraint(equalToConstant: 24),
-            newButton.heightAnchor.constraint(equalToConstant: 24),
+            newButton.widthAnchor.constraint(equalToConstant: 28),
+            newButton.heightAnchor.constraint(equalToConstant: 28),
 
-            searchButton.trailingAnchor.constraint(equalTo: newButton.leadingAnchor, constant: -8),
+            searchButton.trailingAnchor.constraint(equalTo: newButtonChevron.leadingAnchor, constant: -6),
             searchButton.centerYAnchor.constraint(equalTo: pillView.centerYAnchor),
-            searchButton.widthAnchor.constraint(equalToConstant: 24),
-            searchButton.heightAnchor.constraint(equalToConstant: 24),
+            searchButton.widthAnchor.constraint(equalToConstant: 28),
+            searchButton.heightAnchor.constraint(equalToConstant: 28),
+
+            newButtonChevron.trailingAnchor.constraint(equalTo: newButton.leadingAnchor, constant: -1),
+            newButtonChevron.centerYAnchor.constraint(equalTo: pillView.centerYAnchor),
+            newButtonChevron.heightAnchor.constraint(equalToConstant: 10),
+            newButtonChevronWidthConstraint,
 
             scrollView.topAnchor.constraint(equalTo: captureBar.bottomAnchor),
             scrollView.leadingAnchor.constraint(equalTo: column.leadingAnchor),
@@ -570,20 +608,26 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
     private func updateHeader(backVisible: Bool, captionVisible: Bool) {
         let showBack = backVisible && !isWide
         backButton.isHidden = !showBack
-        backButtonWidthConstraint?.constant = showBack ? 24 : 0
-        // Title leading follows the chevron (rubric §1.4): 8 pt after
-        // it when it shows, the pill's own 12 pt inset when it doesn't.
-        // The outgoing constraint deactivates first (same discipline
-        // as the edge-line pair in updateRoundedCorner).
-        if showBack {
-            titleToPillConstraint?.isActive = false
-            titleToBackConstraint?.isActive = true
-        } else {
-            titleToBackConstraint?.isActive = false
-            titleToPillConstraint?.isActive = true
-        }
+        // v0.7.5: the back chevron's slot is always reserved — its
+        // width stays 28 and the title always follows it — so the
+        // title no longer jumps sideways between home and a folder
+        // (a deliberate deviation from rubric §1.4's home inset).
+        titleToPillConstraint?.isActive = false
+        titleToBackConstraint?.isActive = true
         captionLabel.isHidden = !captionVisible
-        headerHeightConstraint?.constant = captionVisible ? 72 : 56
+        headerHeightConstraint?.constant = captionVisible ? 76 : 60
+    }
+
+    /// Points the + button at the current presentation's action
+    /// (v0.7.5): glyph, tooltip and menu chevron all follow
+    /// `HeaderAction`, replacing the old same-plus-everywhere setup
+    /// where a plus sign also meant "empty the trash".
+    private func applyHeaderAction() {
+        let action = HeaderAction.action(for: presentation)
+        newButton.image = pillSymbol(action.symbolName, accessibility: action.toolTip)
+        newButton.toolTip = action.toolTip
+        newButtonChevron.isHidden = !action.showsMenuChevron
+        newButtonChevronWidthConstraint?.constant = action.showsMenuChevron ? 10 : 0
     }
 
     /// Shows/hides the folder rail + capture bar for the current
@@ -654,7 +698,7 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
             currentListNotes = []
             updateHeader(backVisible: false, captionVisible: false)
             titleLabel.stringValue = "Folders"
-            newButton.toolTip = "New folder"
+            applyHeaderAction()
             let allRow = UtilityRowView(symbol: "square.grid.2x2", title: "All Notes",
                                         detail: "\(store.allNotes.count)")
             allRow.onOpen = { [weak self] in self?.openAllNotes() }
@@ -678,28 +722,28 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         case .notes(let folderID):
             updateHeader(backVisible: true, captionVisible: true)
             titleLabel.stringValue = store.folder(id: folderID)?.name ?? "Notes"
-            newButton.toolTip = "New note"
+            applyHeaderAction()
             showNotes(store.notes(in: folderID),
                       emptyState: .folder(name: store.folder(id: folderID)?.name ?? "this folder"))
 
         case .allNotes:
             updateHeader(backVisible: true, captionVisible: true)
             titleLabel.stringValue = "All Notes"
-            newButton.toolTip = "New note"
+            applyHeaderAction()
             showNotes(store.allNotes, emptyState: .message(headline: "No notes yet",
                                                            body: "Notes from every folder will gather here."))
 
         case .pinnedNotes:
             updateHeader(backVisible: true, captionVisible: true)
             titleLabel.stringValue = "Pinned"
-            newButton.toolTip = "New note"
+            applyHeaderAction()
             showNotes(store.pinnedNotes, emptyState: .message(headline: "Nothing pinned yet",
                                                               body: "Pin a note and it will live here."))
 
         case .trash:
             updateHeader(backVisible: true, captionVisible: false)
             titleLabel.stringValue = "Trash"
-            newButton.toolTip = "Empty Trash"
+            applyHeaderAction()
             let trashed = store.trashedNotes
             currentListNotes = trashed
             // Bottom bar first (v0.5.1), for the same reason as showNotes.
@@ -729,7 +773,7 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         case .search(let query):
             updateHeader(backVisible: true, captionVisible: true)
             titleLabel.stringValue = "Search"
-            newButton.toolTip = "New note"
+            applyHeaderAction()
             let results = store.search(query)
             currentListNotes = results
             if results.isEmpty {
@@ -1267,6 +1311,9 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
 
     @objc private func toggleSearchField() {
         searchField.isHidden.toggle()
+        // The toggle shows its state (v0.7.5): accent-filled while
+        // the search field is open, so the way out is visible.
+        searchButton.isActiveState = !searchField.isHidden
         // The field takes the title's place in the pill while open
         // (v0.6.0): that is what gives it room for the full
         // placeholder at Standard width.
@@ -2234,4 +2281,90 @@ private final class TrashRowView: NSView {
 
     @objc private func restoreClicked() { onRestore?() }
     @objc private func deleteForeverClicked() { onDeleteForever?() }
+}
+
+
+/// What the header's + button means in the current presentation
+/// (v0.7.5): the glyph, tooltip and menu chevron follow the action,
+/// so one plus sign no longer stands for three different jobs.
+enum HeaderAction: Equatable {
+    case newFolder
+    case newNoteMenu
+    case emptyTrash
+
+    static func action(for presentation: PanelContentController.Presentation) -> HeaderAction {
+        switch presentation {
+        case .folders: return .newFolder
+        case .trash: return .emptyTrash
+        case .notes, .allNotes, .pinnedNotes, .search: return .newNoteMenu
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .newFolder: return "folder.badge.plus"
+        case .newNoteMenu: return "plus"
+        case .emptyTrash: return "trash"
+        }
+    }
+
+    var toolTip: String {
+        switch self {
+        case .newFolder: return "New folder"
+        case .newNoteMenu: return "New note"
+        case .emptyTrash: return "Empty Trash"
+        }
+    }
+
+    /// True only where the button opens the note-kind menu.
+    var showsMenuChevron: Bool { self == .newNoteMenu }
+}
+
+/// A header-pill icon button (v0.7.5): its circular wash brightens
+/// on hover, and it can carry an accent-filled active state (the
+/// search toggle while the search field is open).
+final class PillButton: NSButton {
+    private(set) var isHovering = false
+
+    /// Accent fill + white glyph while true (search-open state).
+    var isActiveState = false { didSet { refreshFill() } }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas where area.owner === self {
+            removeTrackingArea(area)
+        }
+        addTrackingArea(NSTrackingArea(rect: bounds,
+                                       options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                       owner: self, userInfo: nil))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        isHovering = true
+        refreshFill()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        isHovering = false
+        refreshFill()
+    }
+
+    /// (Re)paints the circular wash for the current state, resolved
+    /// against the button's own appearance — the same discipline as
+    /// the panel's chrome re-bake.
+    func refreshFill() {
+        wantsLayer = true
+        bakeWithOwnAppearance {
+            if isActiveState {
+                layer?.backgroundColor = SNTheme.accent.cgColor
+                contentTintColor = .white
+            } else {
+                layer?.backgroundColor = (isHovering ? SNTheme.pillButtonHoverBackground
+                                                     : SNTheme.pillButtonBackground).cgColor
+                contentTintColor = SNTheme.primaryText
+            }
+        }
+    }
 }
