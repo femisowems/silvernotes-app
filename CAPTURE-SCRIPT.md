@@ -7,7 +7,7 @@ keep recording; the failure is data too. Total: ~3–4 minutes.
 
 ## Prep (before you hit record)
 
-1. SilverNotes **v0.7.2** installed (Settings → Check for Updates).
+1. SilverNotes **v0.7.3** installed (Settings → Check for Updates).
 2. Settings → Appearance: density **Standard**, width **Standard**.
    Panel side: right. macOS appearance: **Light**.
 3. Have a Finder window open behind the panel with **one image file**
@@ -73,10 +73,29 @@ keep recording; the failure is data too. Total: ~3–4 minutes.
    with the deleted date and Restore / Delete Forever; tap
    Restore and confirm the note is back.
 
+## Part 4 — the v0.7.3 surfaces (same session, ~1 minute)
+
+1. **Click-to-edit** — in All Notes, click once on a note's TEXT
+   and type a word (the card should ring and take the text); undo
+   it. Then click once on the card's bottom strip and type again;
+   undo. Then click the card's edge/padding and type once more.
+2. **Wheel over a note** — park the pointer over the middle of a
+   note card and scroll: the list should move, same as over the
+   gaps.
+3. **Read more** — find the Welcome note (or any long one): it
+   should sit capped with a "Read more" row. Click Read more —
+   full note; click "Show less" — capped again.
+4. **Gear menu at the bottom** — scroll so a note sits at the
+   panel's bottom edge and open its gear menu: it should open
+   ABOVE the note, and the note should keep an accent ring while
+   the menu is open. Close the menu — ring gone.
+
 ## What this covers
 
 Rubric states A1–A9, A11–A15 (A10 first-run welcome is prose-only in
 the mockup and can't be captured without a fresh store), v0.5.1
 confirmation checks 36–38, the all-expanded default in every
-density (beat 15), and the v0.7.2 checks 39–43 (Part 3).
+density (beat 15), the v0.7.2 checks 39–43 (Part 3), and the
+v0.7.3 checks 44–48 (Part 4; check 47 is the Part 2 flip with
+Settings open).
 Grading: VISUAL-AUDIT-RUBRIC.md (109 rows).

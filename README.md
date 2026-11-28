@@ -7,7 +7,7 @@
 <p align="center"><strong>Notes that live at the edge of your screen — one gesture away, never in your way.</strong></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.7.2-e4572e.svg" alt="Latest version">
+  <img src="https://img.shields.io/badge/version-v0.7.3-e4572e.svg" alt="Latest version">
   <img src="https://img.shields.io/badge/macOS-13%2B-silver" alt="macOS 13 or later">
   <img src="https://img.shields.io/badge/Swift-AppKit-orange" alt="Swift and AppKit">
   <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No dependencies">
@@ -24,7 +24,14 @@ nothing ever leaves the machine.
 
 *(Silver, for the light silver-grey panel the notes live on.)*
 
-> 🚧 **Work in progress** — SilverNotes is at **v0.7.2**: Trash
+> 🚧 **Work in progress** — SilverNotes is at **v0.7.3**: clicking
+> anywhere on a note card lands you in the editor (clicks used to
+> die on the card's chrome and bottom strip), the mouse wheel
+> scrolls the list even over a note, very long notes are capped
+> with a Read more row, the gear menu flips above its note near
+> the panel's bottom and keeps its owner card ringed while open,
+> and appearance flips can no longer leave Settings text or panel
+> surfaces in the wrong colours — on top of v0.7.2: Trash
 > rebuilt as full-width rows (Restore / Delete Forever on the
 > row, permanent delete now asks first), the gear menu dismisses
 > on clicks anywhere in the app, checklist items are properly
@@ -59,7 +66,7 @@ nothing ever leaves the machine.
 > which are tracked in [ROADMAP.md](ROADMAP.md).
 > v0.5.0 was installed and used on a real Mac on November 26, 2026,
 > via the app's own Check for Updates — the self-update path
-> confirmed working end to end. v0.5.1, v0.6.0, v0.6.1, v0.6.2, v0.7.0, v0.7.1 and v0.7.2 are CI-built;
+> confirmed working end to end. v0.5.1, v0.6.0, v0.6.1, v0.6.2, v0.7.0, v0.7.1, v0.7.2 and v0.7.3 are CI-built;
 > their on-device confirmation is pending in the milestone capture
 > round (see the [status notes](#honest-status)). Features, behaviour
 > and this README may change between versions, and things may break.
@@ -416,6 +423,21 @@ that folder and everything is gone.
   folders work. In the developer's words, "a working version with a
   few bugs" — those first-use bugs are being collected in
   [ROADMAP.md](ROADMAP.md), which is also where the version arc lives.
+- **v0.7.3 (November 28, 2026) — editing focus, scroll, Read
+  more, appearance hardening, CI-built, on-device confirmation
+  pending.** Clicking a note card now always lands in the editor:
+  the text view takes focus explicitly, clicks on the card's
+  chrome focus it at the nearest text position, and a click on
+  the bottom strip focuses too (all three used to be dead zones).
+  The wheel scrolls the list over notes as well as between them
+  (each card's inner scroll view no longer swallows it). Notes
+  taller than 300 pt are capped with a Read more / Show less row.
+  The gear menu flips above its note near the panel's bottom and
+  the owner card keeps an accent ring while the menu is open.
+  Appearance flips: every layer bake now resolves inside its
+  view's own appearance, the whole panel re-bakes on show, and
+  Settings re-tints its controls on flip and on show (its text
+  rendered dark-on-dark after a flip).
 - **v0.7.2 (November 27, 2026) — Trash rows, gear-menu dismiss
   fix, checklist item editing, new note kinds, CI-built,
   on-device confirmation pending.** Trash renders full-width

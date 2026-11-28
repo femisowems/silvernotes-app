@@ -7,6 +7,23 @@ import AppKit
 ///
 /// v0.2.0: values lifted from the approved design package (Variation A) —
 /// steel accent, exact text greys, note colours as FULL card backgrounds.
+extension NSView {
+    /// Runs `body` with this view's OWN effective appearance installed
+    /// as the current drawing appearance. Layer bakes
+    /// (`layer.backgroundColor = themeColor.cgColor`) resolve a
+    /// dynamic NSColor against the *ambient* drawing appearance at
+    /// the instant of the call — which inside
+    /// viewDidChangeEffectiveAppearance (or any other callback) is
+    /// not reliably the view's new appearance, so a bake can land on
+    /// the wrong variant and stick (the Nov 28 folder-home and
+    /// Settings screenshots: surfaces frozen in one appearance, text
+    /// — resolved at draw time — correct in the other). Baking inside
+    /// the view's own appearance makes the resolution deterministic.
+    func bakeWithOwnAppearance(_ body: () -> Void) {
+        effectiveAppearance.performAsCurrentDrawingAppearance(body)
+    }
+}
+
 enum SNTheme {
 
     private static func dynamic(light: NSColor, dark: NSColor) -> NSColor {

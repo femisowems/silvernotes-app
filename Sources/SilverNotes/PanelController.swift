@@ -203,6 +203,10 @@ final class PanelController: NSObject {
         let screen = targetScreen()
         let target = panelFrame(on: screen, visible: true)
         contentController.updateRoundedCorner(for: Preferences.panelSide)
+        // Re-bake every layer surface in the panel before it slides
+        // in (v0.7.3): an appearance flip that landed while the panel
+        // was hidden must never greet the user as mismatched colours.
+        contentController.refreshAppearanceSurfaces()
         isPanelVisible = true
         sliver.orderOut(nil)
 

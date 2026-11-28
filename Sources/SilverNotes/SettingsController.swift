@@ -25,6 +25,10 @@ final class SettingsController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var paneViews: [NSView] = []
     private var sidebarButtons: [NSButton] = []
+    private var currentPaneIndex = 0
+    /// Every checkbox in every pane, registered by paneCheckbox (the
+    /// single factory) so refreshControlColors can re-tint them all.
+    private var checkboxButtons: [NSButton] = []
 
     // General pane
     private var launchAtLoginCheckbox: NSButton!
@@ -51,6 +55,10 @@ final class SettingsController: NSObject, NSWindowDelegate {
         window?.center()
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        // The window is long-lived: if the system appearance flipped
+        // since it was built (or last shown), its standard controls
+        // can be holding the old appearance's title colours (Nov 28).
+        refreshControlColors()
     }
 
     /// The status menu's "Check for Updates…" path: open Settings and
@@ -70,6 +78,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
     private func buildWindow() {
         let content = ThemedBackgroundView(frame: NSRect(x: 0, y: 0, width: 620, height: 430))
         content.surfaceColor = SNTheme.settingsWindowBackground
+        content.onAppearanceChange = { [weak self] in self?.refreshControlColors() }
 
         // Sidebar: five rows, the selected one on the accent (the
         // package's .srow.sel). Width is the package's 38% of the
@@ -131,6 +140,44 @@ final class SettingsController: NSObject, NSWindowDelegate {
         refreshLaunchAtLoginState()
         refreshBackupsPane()
         refreshFontSizeLabel()
+        refreshControlColors()
+    }
+
+    /// Re-asserts the colours of every standard control in the
+    /// window, resolved inside the window's CURRENT appearance
+    /// (v0.7.3). The surfaces got their flip fix in v0.7.1, but the
+    /// controls did not: sidebar titles, checkbox titles and
+    /// segmented-control labels are drawn by their cells in colours
+    /// settled when the long-lived window was built, so after a
+    /// system flip they rendered dark-on-dark (Femi's Nov 28 Settings
+    /// screenshot) while the dynamic-colour text fields beside them
+    /// read fine. Runs on every appearance change and every show.
+    private func refreshControlColors() {
+        guard let content = window?.contentView else { return }
+        content.bakeWithOwnAppearance {
+            selectPane(currentPaneIndex)
+            retintControls(in: content)
+        }
+    }
+
+    private func retintControls(in view: NSView) {
+        // Checkboxes: re-assert each title as an attributed string in
+        // the DYNAMIC primary text colour — a dynamic colour inside
+        // the string re-resolves at draw time, so the title can never
+        // freeze in the wrong appearance again.
+        for button in checkboxButtons {
+            let font = button.font ?? NSFont.systemFont(ofSize: 12)
+            button.attributedTitle = NSAttributedString(
+                string: button.title,
+                attributes: [.font: font, .foregroundColor: SNTheme.primaryText])
+            button.contentTintColor = SNTheme.primaryText
+        }
+        for sub in view.subviews {
+            if let control = sub as? NSControl {
+                control.needsDisplay = true
+            }
+            retintControls(in: sub)
+        }
     }
 
     @objc private func paneButtonClicked(_ sender: NSButton) {
@@ -138,6 +185,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
     }
 
     private func selectPane(_ index: Int) {
+        currentPaneIndex = index
         for (i, pane) in paneViews.enumerated() {
             pane.isHidden = i != index
         }
@@ -167,6 +215,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
         button.font = NSFont.systemFont(ofSize: 12)
         button.frame = NSRect(x: 14, y: y, width: 336, height: 20)
         pane.addSubview(button)
+        checkboxButtons.append(button)
         return button
     }
 
@@ -233,7 +282,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
         updateStatusLabel.frame = NSRect(x: 190, y: 105, width: 180, height: 18)
         pane.addSubview(updateStatusLabel)
 
-        let version = NSTextField(labelWithString: "SilverNotes v0.7.2")
+        let version = NSTextField(labelWithString: "SilverNotes v0.7.3")
         version.font = NSFont.systemFont(ofSize: 11)
         version.textColor = SNTheme.secondaryText
         version.frame = NSRect(x: 14, y: 16, width: 336, height: 16)
@@ -517,13 +566,23 @@ private final class ThemedBackgroundView: NSView {
         didSet { bakeSurface() }
     }
 
+    /// Fired after the surface re-bake on an appearance change; the
+    /// Settings content view uses it to refresh its controls too.
+    var onAppearanceChange: (() -> Void)?
+
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         bakeSurface()
+        onAppearanceChange?()
     }
 
     private func bakeSurface() {
         wantsLayer = true
-        layer?.backgroundColor = surfaceColor?.cgColor
+        // Resolve inside this view's own appearance (v0.7.3): during
+        // the appearance-change callback the ambient drawing
+        // appearance can still be the outgoing one.
+        bakeWithOwnAppearance {
+            layer?.backgroundColor = surfaceColor?.cgColor
+        }
     }
 }
