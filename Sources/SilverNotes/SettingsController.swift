@@ -282,7 +282,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
         updateStatusLabel.frame = NSRect(x: 190, y: 105, width: 180, height: 18)
         pane.addSubview(updateStatusLabel)
 
-        let version = NSTextField(labelWithString: "SilverNotes v0.7.3")
+        let version = NSTextField(labelWithString: "SilverNotes v0.7.4")
         version.font = NSFont.systemFont(ofSize: 11)
         version.textColor = SNTheme.secondaryText
         version.frame = NSRect(x: 14, y: 16, width: 336, height: 16)
@@ -294,31 +294,48 @@ final class SettingsController: NSObject, NSWindowDelegate {
         let pane = NSView(frame: frame)
         paneTitle("Appearance", in: pane)
 
-        _ = paneLabel("Note colour shows as:", in: pane, y: 354)
+        // App appearance (v0.7.4, Femi's request): System follows
+        // macOS; Light / Dark pin the whole app. He went looking for
+        // this in Settings during the v0.7.3 capture round instead of
+        // flipping the system, so it lives at the top of this pane.
+        _ = paneLabel("Appearance:", in: pane, y: 354)
+        let appearanceControl = NSSegmentedControl(labels: ["System", "Light", "Dark"], trackingMode: .selectOne,
+                                                   target: self, action: #selector(appearanceChanged(_:)))
+        appearanceControl.selectedSegment = Preferences.appearanceOverride == .light ? 1
+            : Preferences.appearanceOverride == .dark ? 2 : 0
+        appearanceControl.frame = NSRect(x: 14, y: 326, width: 220, height: 24)
+        pane.addSubview(appearanceControl)
+        let appearanceNote = paneLabel("System follows macOS. Light or Dark keeps SilverNotes in that appearance regardless of the system.", in: pane, y: 288)
+        appearanceNote.textColor = SNTheme.secondaryText
+        appearanceNote.maximumNumberOfLines = 2
+        appearanceNote.lineBreakMode = .byWordWrapping
+        appearanceNote.frame = NSRect(x: 14, y: 282, width: 336, height: 32)
+
+        _ = paneLabel("Note colour shows as:", in: pane, y: 238)
         let colorControl = NSSegmentedControl(labels: ["Full card", "Left bar"], trackingMode: .selectOne,
                                               target: self, action: #selector(colorStyleChanged(_:)))
         colorControl.selectedSegment = Preferences.colorStyle == .leftBar ? 1 : 0
-        colorControl.frame = NSRect(x: 14, y: 326, width: 200, height: 24)
+        colorControl.frame = NSRect(x: 14, y: 210, width: 200, height: 24)
         pane.addSubview(colorControl)
         // Note copy shortened in v0.6.0 to fit the narrower pane at
         // two lines (same information, fewer words).
-        let colorNote = paneLabel("Full card tints the whole note; Left bar draws the colour as a strip on the card's left edge.", in: pane, y: 288)
+        let colorNote = paneLabel("Full card tints the whole note; Left bar draws the colour as a strip on the card's left edge.", in: pane, y: 172)
         colorNote.textColor = SNTheme.secondaryText
         colorNote.maximumNumberOfLines = 2
         colorNote.lineBreakMode = .byWordWrapping
-        colorNote.frame = NSRect(x: 14, y: 282, width: 336, height: 32)
+        colorNote.frame = NSRect(x: 14, y: 166, width: 336, height: 32)
 
-        _ = paneLabel("Panel density:", in: pane, y: 238)
+        _ = paneLabel("Panel density:", in: pane, y: 122)
         let densityControl = NSSegmentedControl(labels: ["Standard", "Compact"], trackingMode: .selectOne,
                                                 target: self, action: #selector(densityChanged(_:)))
         densityControl.selectedSegment = Preferences.density == .compact ? 1 : 0
-        densityControl.frame = NSRect(x: 14, y: 210, width: 200, height: 24)
+        densityControl.frame = NSRect(x: 14, y: 94, width: 200, height: 24)
         pane.addSubview(densityControl)
-        let densityNote = paneLabel("Compact turns note lists into one-line rows with a capture field and keyboard hints — a triage view.", in: pane, y: 162)
+        let densityNote = paneLabel("Compact turns note lists into one-line rows with a capture field and keyboard hints — a triage view.", in: pane, y: 46)
         densityNote.textColor = SNTheme.secondaryText
         densityNote.maximumNumberOfLines = 2
         densityNote.lineBreakMode = .byWordWrapping
-        densityNote.frame = NSRect(x: 14, y: 156, width: 336, height: 32)
+        densityNote.frame = NSRect(x: 14, y: 40, width: 336, height: 32)
         return pane
     }
 
@@ -430,6 +447,16 @@ final class SettingsController: NSObject, NSWindowDelegate {
     @objc private func widthChanged(_ sender: NSSegmentedControl) {
         Preferences.panelWidth = sender.selectedSegment == 1 ? .wide : .standard
         PanelController.shared.panelWidthPreferenceDidChange()
+    }
+
+    @objc private func appearanceChanged(_ sender: NSSegmentedControl) {
+        Preferences.appearanceOverride = sender.selectedSegment == 1 ? .light
+            : sender.selectedSegment == 2 ? .dark : .system
+        // NSApp.appearance propagates to every window; the Settings
+        // controls re-tint through the usual effective-appearance
+        // path (refreshControlColors) and the panel re-bakes its
+        // surfaces the same way it does for a system flip.
+        Preferences.applyAppearanceOverride()
     }
 
     @objc private func colorStyleChanged(_ sender: NSSegmentedControl) {

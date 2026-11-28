@@ -7,7 +7,7 @@ keep recording; the failure is data too. Total: ~3–4 minutes.
 
 ## Prep (before you hit record)
 
-1. SilverNotes **v0.7.3** installed (Settings → Check for Updates).
+1. SilverNotes **v0.7.4** installed (Settings → Check for Updates).
 2. Settings → Appearance: density **Standard**, width **Standard**.
    Panel side: right. macOS appearance: **Light**.
 3. Have a Finder window open behind the panel with **one image file**
@@ -90,6 +90,44 @@ keep recording; the failure is data too. Total: ~3–4 minutes.
    ABOVE the note, and the note should keep an accent ring while
    the menu is open. Close the menu — ring gone.
 
+## Part 5 — the v0.7.4 re-test round (~2 minutes)
+
+The v0.7.3 capture (Nov 28) confirmed five failures and left six
+checks unperformed. This part re-tests all of them. Tip from that
+round: PIN the panel open (Settings → General) before recording,
+and mark each step in the guide AFTER its take, so clicking the
+guide doesn't close the panel mid-step.
+
+1. **Type in a note** — click a note's text and type a sentence:
+   the words should appear as you type. Undo.
+2. **Checklist typing** — + menu → Checklist, click the first
+   task line and type a task, press Enter, type a second task.
+   Both should appear; the count should read "0 of 2 done".
+3. **Search typing** — open search (⌘F or the magnifier), type a
+   word from one of your notes: the word appears in the field and
+   the list filters. Clear and close search.
+4. **Wheel over a note** — pointer over the middle of a note,
+   scroll down until the LAST note is fully visible, footer and
+   all; scroll back up. (Re-tests Part 4 step 2 and the Part 1
+   scroll-to-bottom step together.)
+5. **Esc closes** — close the panel, reopen it with the hotkey
+   (⌃⌥⌘Space), DON'T click anything, press Esc: the panel should
+   close.
+6. **Bottom bar on Folders home** — open Folders home: the bottom
+   bar (folder count + Settings gear) should be fully visible,
+   nothing hidden behind the Dock. Tap the gear — Settings opens.
+7. **Aa popover** — on a note near the panel's BOTTOM, tap Aa:
+   the popover should open above the card (or below a top card),
+   centred over the card, not spilling past the panel's edge.
+8. **Appearance option** — Settings → Appearance: switch to Dark
+   (panel and Settings both go dark), then Light, then back to
+   System. Folder names stay readable in each.
+9. **Fold** — gear menu → Fold on any note: it collapses to its
+   title row. Gear menu → Unfold: full card again.
+10. **Formatting toolbar** — click into a note, drag across a few
+    words to select them: the floating toolbar should appear;
+    tap Bold — the words gain ** marks.
+
 ## What this covers
 
 Rubric states A1–A9, A11–A15 (A10 first-run welcome is prose-only in
@@ -97,5 +135,7 @@ the mockup and can't be captured without a fresh store), v0.5.1
 confirmation checks 36–38, the all-expanded default in every
 density (beat 15), the v0.7.2 checks 39–43 (Part 3), and the
 v0.7.3 checks 44–48 (Part 4; check 47 is the Part 2 flip with
-Settings open).
+Settings open), and the v0.7.4 re-test round (Part 5) covering the
+five confirmed v0.7.3 failures and the six checks the Nov 28
+capture never performed.
 Grading: VISUAL-AUDIT-RUBRIC.md (109 rows).

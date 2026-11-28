@@ -14,6 +14,7 @@ enum Preferences {
     static let bodyFontSizeKey = "bodyFontSize"    // Double, default 12.5
     static let colorStyleKey = "colorStyle"        // "fullCard" | "leftBar"
     static let sortModeKey = "sortMode"            // "manual" | "newest" | "title"
+    static let appearanceOverrideKey = "appearanceOverride" // "system" | "light" | "dark"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -26,6 +27,7 @@ enum Preferences {
             bodyFontSizeKey: 12.5,
             colorStyleKey: "fullCard",
             sortModeKey: "manual",
+            appearanceOverrideKey: "system",
         ])
     }
 
@@ -113,6 +115,41 @@ enum Preferences {
     static var sortMode: NoteSortMode {
         get { NoteSortMode(rawValue: UserDefaults.standard.string(forKey: sortModeKey) ?? "manual") ?? .manual }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: sortModeKey) }
+    }
+
+    // MARK: Appearance override (v0.7.4)
+
+    /// The in-app appearance choice (Femi's request, Nov 28 — he went
+    /// looking for this toggle in Settings during the v0.7.3 capture
+    /// instead of flipping macOS). "System" (the default) follows
+    /// macOS exactly as every earlier version did; Light / Dark pin
+    /// the whole app — panel, Settings, menus, popovers — via
+    /// NSApp.appearance, which every window inherits and SNTheme's
+    /// dynamic colours resolve against.
+    static var appearanceOverride: AppAppearanceOverride {
+        get { AppAppearanceOverride(rawValue: UserDefaults.standard.string(forKey: appearanceOverrideKey) ?? "system") ?? .system }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: appearanceOverrideKey) }
+    }
+
+    /// Installs the stored override as the app-wide appearance.
+    /// Called at launch and whenever the Settings control changes it.
+    static func applyAppearanceOverride() {
+        NSApp.appearance = appearanceOverride.nsAppearance
+    }
+}
+
+enum AppAppearanceOverride: String {
+    case system
+    case light
+    case dark
+
+    /// The NSAppearance to pin app-wide; nil means "follow the system".
+    var nsAppearance: NSAppearance? {
+        switch self {
+        case .system: return nil
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
+        }
     }
 }
 
