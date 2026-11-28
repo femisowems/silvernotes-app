@@ -111,9 +111,14 @@ final class NoteCardBehaviourTests: XCTestCase {
     /// travel the responder chain, so the card's scroll views hand
     /// the event directly to the outer list scroll view. Builds the
     /// real nesting (list → document → Passthrough → text view) and
-    /// fires a synthetic wheel event at the text view.
+    /// asserts the handoff lands on the outer scroll view (a
+    /// recording stand-in — the stock NSScrollView's own scrolling
+    /// from there is AppKit's behaviour, not ours to test; the first
+    /// version of this test asserted on the clip origin and failed
+    /// in CI because a synthetic event in a never-displayed window
+    /// moves nothing).
     func testWheelOverNoteTextScrollsTheOuterList() {
-        let outer = NSScrollView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
+        let outer = RecordingScrollView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
         let document = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 1000))
         outer.documentView = document
         outer.hasVerticalScroller = true
@@ -125,21 +130,21 @@ final class NoteCardBehaviourTests: XCTestCase {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = outer
-        outer.tile()
+
+        // The ancestor walk names the right targets.
+        XCTAssertTrue(textView.enclosingScrollView(skipping: 1) === outer)
+        XCTAssertTrue(passthrough.enclosingScrollView() === outer)
 
         let cgEvent = CGEvent(scrollWheelEvent2Source: nil, units: .line,
                               wheelCount: 1, wheel1: -3, wheel2: 0, wheel3: 0)!
         let event = NSEvent(cgEvent: cgEvent)!
 
-        let before = outer.contentView.bounds.origin.y
         textView.scrollWheel(with: event)
-        let afterText = outer.contentView.bounds.origin.y
-        XCTAssertNotEqual(before, afterText,
-                          "wheel over the note text must scroll the outer list")
-
+        XCTAssertEqual(outer.receivedWheelEvents, 1,
+                       "wheel over the note text must be handed to the outer list")
         passthrough.scrollWheel(with: event)
-        XCTAssertNotEqual(afterText, outer.contentView.bounds.origin.y,
-                          "wheel over the card's scroll view must scroll the outer list")
+        XCTAssertEqual(outer.receivedWheelEvents, 2,
+                       "wheel over the card's scroll view must be handed to the outer list")
     }
 
     // MARK: v0.7.4 — Aa popover placement (FormattingPopoverPlacement)
@@ -176,5 +181,14 @@ final class NoteCardBehaviourTests: XCTestCase {
         Preferences.appearanceOverride = .light
         XCTAssertEqual(Preferences.appearanceOverride, .light)
         Preferences.appearanceOverride = original
+    }
+}
+
+/// An outer list scroll view that records wheel events handed to it,
+/// for the v0.7.4 redirect test.
+private final class RecordingScrollView: NSScrollView {
+    private(set) var receivedWheelEvents = 0
+    override func scrollWheel(with event: NSEvent) {
+        receivedWheelEvents += 1
     }
 }
