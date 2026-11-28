@@ -7,7 +7,9 @@ keep recording; the failure is data too. Total: ~3–4 minutes.
 
 ## Prep (before you hit record)
 
-1. SilverNotes **v0.7.4** installed (Settings → Check for Updates).
+1. SilverNotes **v0.7.5** installed (Settings → Check for Updates).
+   (v0.7.5 changed only the header pill — the Part 5 re-test
+   below is unchanged.)
 2. Settings → Appearance: density **Standard**, width **Standard**.
    Panel side: right. macOS appearance: **Light**.
 3. Have a Finder window open behind the panel with **one image file**

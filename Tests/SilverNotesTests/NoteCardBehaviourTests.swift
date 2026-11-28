@@ -182,6 +182,29 @@ final class NoteCardBehaviourTests: XCTestCase {
         XCTAssertEqual(Preferences.appearanceOverride, .light)
         Preferences.appearanceOverride = original
     }
+
+    // MARK: Header action mapping (v0.7.5)
+
+    func testHeaderActionMapping() {
+        XCTAssertEqual(HeaderAction.action(for: .folders), .newFolder)
+        XCTAssertEqual(HeaderAction.action(for: .trash), .emptyTrash)
+        XCTAssertEqual(HeaderAction.action(for: .notes(folderID: UUID())), .newNoteMenu)
+        XCTAssertEqual(HeaderAction.action(for: .allNotes), .newNoteMenu)
+        XCTAssertEqual(HeaderAction.action(for: .pinnedNotes), .newNoteMenu)
+        XCTAssertEqual(HeaderAction.action(for: .search(query: "x")), .newNoteMenu)
+    }
+
+    func testHeaderActionGlyphsAndChevron() {
+        XCTAssertEqual(HeaderAction.newFolder.symbolName, "folder.badge.plus")
+        XCTAssertEqual(HeaderAction.newNoteMenu.symbolName, "plus")
+        XCTAssertEqual(HeaderAction.emptyTrash.symbolName, "trash")
+        XCTAssertEqual(HeaderAction.newFolder.toolTip, "New folder")
+        XCTAssertEqual(HeaderAction.newNoteMenu.toolTip, "New note")
+        XCTAssertEqual(HeaderAction.emptyTrash.toolTip, "Empty Trash")
+        XCTAssertTrue(HeaderAction.newNoteMenu.showsMenuChevron)
+        XCTAssertFalse(HeaderAction.newFolder.showsMenuChevron)
+        XCTAssertFalse(HeaderAction.emptyTrash.showsMenuChevron)
+    }
 }
 
 /// An outer list scroll view that records wheel events handed to it,

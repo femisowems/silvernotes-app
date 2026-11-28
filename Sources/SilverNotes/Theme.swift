@@ -146,10 +146,17 @@ enum SNTheme {
 
     /// Circular icon buttons inside the header pill. The design package
     /// gives the wash as rgba(120,120,135,0.14) with no dark override
-    /// (audit 2.24), so both appearances use it.
+    /// (audit 2.24); v0.7.5 deepens it to 0.22 — at 0.14 the buttons
+    /// read as bare glyphs, not controls (Femi's UX pass).
     static var pillButtonBackground: NSColor {
-        dynamic(light: NSColor(calibratedRed: 0.47, green: 0.47, blue: 0.53, alpha: 0.14),
-                dark: NSColor(calibratedRed: 0.47, green: 0.47, blue: 0.53, alpha: 0.14))
+        dynamic(light: NSColor(calibratedRed: 0.47, green: 0.47, blue: 0.53, alpha: 0.22),
+                dark: NSColor(calibratedRed: 0.47, green: 0.47, blue: 0.53, alpha: 0.22))
+    }
+
+    /// Hover wash for the header pill buttons (v0.7.5).
+    static var pillButtonHoverBackground: NSColor {
+        dynamic(light: NSColor(calibratedRed: 0.47, green: 0.47, blue: 0.53, alpha: 0.34),
+                dark: NSColor(calibratedRed: 0.47, green: 0.47, blue: 0.53, alpha: 0.34))
     }
 
     /// Hover wash for footer buttons. The package gives one wash for
