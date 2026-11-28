@@ -26,6 +26,26 @@ enum NoteTextCap {
     }
 }
 
+/// Aa popover placement (v0.7.4). The popover is anchored to the whole
+/// CARD (not the small Aa button) so it centres over the panel's width
+/// instead of spilling past the panel's edge, and it opens on
+/// whichever side of the card has room: the v0.7.3 build always asked
+/// for one edge anchored on the button, and the capture round showed
+/// it landing below the card, overlapping the next note and extending
+/// past the panel (Nov 28). Pure value math, unit-tested. Window
+/// coordinates are non-flipped: minY is the anchor's bottom edge.
+enum FormattingPopoverPlacement {
+    static func preferredEdge(anchorBottomY: CGFloat, anchorTopY: CGFloat,
+                              panelHeight: CGFloat, popoverHeight: CGFloat) -> NSRectEdge {
+        let roomBelow = anchorBottomY
+        let roomAbove = panelHeight - anchorTopY
+        let needed = popoverHeight + 8
+        if roomBelow >= needed { return .minY }   // popover hangs below the card
+        if roomAbove >= needed { return .maxY }   // popover sits above the card
+        return roomBelow >= roomAbove ? .minY : .maxY
+    }
+}
+
 /// One note card in the stack. The card is the editor: it hosts a
 /// NoteTextView, an attachments area, and the per-note footer
 /// (Aa · pin · gear · timestamp · share · trash).
@@ -233,13 +253,16 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         addItemHeightConstraint = addItemButton.heightAnchor.constraint(equalToConstant: 0)
 
         // "Read more / Show less" (v0.7.3): same row treatment as
-        // Add item; shown only on notes taller than the cap.
+        // Add item; shown only on notes taller than the cap. v0.7.4:
+        // accent colour + semibold so the row reads as an action, not
+        // a caption — in the capture round it worked but Femi had to
+        // hunt for it ("make it more prominent", Nov 28).
         readMoreButton.target = self
         readMoreButton.action = #selector(toggleReadMore)
         readMoreButton.bezelStyle = .inline
         readMoreButton.isBordered = false
-        readMoreButton.font = NSFont.systemFont(ofSize: 11)
-        readMoreButton.contentTintColor = SNTheme.tertiaryText
+        readMoreButton.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        readMoreButton.contentTintColor = SNTheme.accent
         readMoreButton.alignment = .left
         readMoreButton.translatesAutoresizingMaskIntoConstraints = false
         readMoreButton.isHidden = true
@@ -957,6 +980,10 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     /// the cursor right after the first line's "- [ ] " prefix, ready
     /// to type the first task.
     func focusEditor(cursorAt: Int? = nil) {
+        // Make the window key first (v0.7.4): programmatic focus into
+        // a non-key window leaves the editor first responder on paper
+        // but receiving no keystrokes — the capture round's failures.
+        if let window = window, !window.isKeyWindow { window.makeKey() }
         window?.makeFirstResponder(textView)
         let length = (textView.string as NSString).length
         let location = cursorAt.map { min(max($0, 0), length) } ?? length
@@ -997,7 +1024,16 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         // (Nov 26 audit 8.1) alongside the existing seven.
         popover.contentSize = NSSize(width: 420, height: 40)
         PanelController.shared.beginChildInteraction()
-        popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
+        // Anchor to the CARD, on the side with room (v0.7.4 — see
+        // FormattingPopoverPlacement): anchored to the button, the
+        // popover centred on a left-edge button and spilled past the
+        // panel; forced to one edge, it overlapped the next card.
+        let cardInWindow = convert(bounds, to: nil)
+        let panelHeight = window?.frame.height ?? cardInWindow.maxY
+        let edge = FormattingPopoverPlacement.preferredEdge(
+            anchorBottomY: cardInWindow.minY, anchorTopY: cardInWindow.maxY,
+            panelHeight: panelHeight, popoverHeight: 40)
+        popover.show(relativeTo: bounds, of: self, preferredEdge: edge)
         // The popover is transient; clear the auto-hide suspension when it closes.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
             if !popover.isShown { PanelController.shared.endChildInteraction() }

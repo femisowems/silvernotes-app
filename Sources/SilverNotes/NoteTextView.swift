@@ -1,14 +1,38 @@
 import AppKit
 
-/// A scroll view that never scrolls itself: wheel events pass up the
-/// responder chain to the panel's outer list scroll view. A note
-/// card's text lives in one of these (the card sizes to its content;
-/// the list does the scrolling) — a stock NSScrollView here swallows
-/// every wheel event over a card, which is why scrolling felt broken
+extension NSView {
+    /// The nearest ancestor scroll view, walking up from this view's
+    /// superview and skipping `skipping` nearer scroll views first.
+    /// Wheel redirection must NAME its target like this: AppKit
+    /// delivers scrollWheel ONLY to the hit view — unlike key events
+    /// it does not travel the responder chain on its own, and a plain
+    /// view's default scrollWheel does nothing and forwards nothing.
+    /// The v0.7.3 one-hop `nextResponder` forwarding therefore died at
+    /// the first clip view and the list never scrolled (confirmed on
+    /// camera in the v0.7.3 capture round, Nov 28).
+    func enclosingScrollView(skipping: Int = 0) -> NSScrollView? {
+        var remaining = skipping
+        var view = superview
+        while let candidate = view {
+            if let scroll = candidate as? NSScrollView {
+                if remaining == 0 { return scroll }
+                remaining -= 1
+            }
+            view = candidate.superview
+        }
+        return nil
+    }
+}
+
+/// A scroll view that never scrolls itself: wheel events are handed
+/// directly to the panel's outer list scroll view. A note card's text
+/// lives in one of these (the card sizes to its content; the list
+/// does the scrolling) — a stock NSScrollView here swallows every
+/// wheel event over a card, which is why scrolling felt broken
 /// whenever the pointer was over a note (Femi, Nov 28).
 final class PassthroughScrollView: NSScrollView {
     override func scrollWheel(with event: NSEvent) {
-        nextResponder?.scrollWheel(with: event)
+        enclosingScrollView()?.scrollWheel(with: event)
     }
 }
 
@@ -172,11 +196,13 @@ final class NoteTextView: NSTextView {
     /// The card is sized to its full content, so this view never
     /// scrolls itself — the panel's list scroll view does. NSTextView's
     /// own scrollWheel would target the card's inner (non-scrolling)
-    /// scroll view and eat the event; forward it up the chain instead,
-    /// so the wheel works the same over a note as over the gaps
-    /// between notes (Femi, Nov 28: "tough scrolling within a note").
+    /// scroll view and eat the event; hand the event directly to the
+    /// list scroll view (the second scroll view up — the first is this
+    /// text view's own PassthroughScrollView), so the wheel works the
+    /// same over a note as over the gaps between notes (Femi, Nov 28:
+    /// "tough scrolling within a note").
     override func scrollWheel(with event: NSEvent) {
-        nextResponder?.scrollWheel(with: event)
+        enclosingScrollView(skipping: 1)?.scrollWheel(with: event)
     }
 
     // MARK: Task checkbox clicks
@@ -187,8 +213,12 @@ final class NoteTextView: NSTextView {
         // though buttons and menus worked — the text view never
         // became first responder through the normal path. Forcing it
         // here (and from the card's own click handling) removes the
-        // reliance on that path entirely (Nov 28).
+        // reliance on that path entirely (Nov 28). v0.7.4: also make
+        // the WINDOW key first — a first responder in a non-key
+        // window still receives no keystrokes, which is exactly the
+        // failure the capture round recorded.
         if let window = window, window.firstResponder !== self {
+            if !window.isKeyWindow { window.makeKey() }
             window.makeFirstResponder(self)
         }
         if event.clickCount == 1, mode == .standard, let layoutManager = layoutManager, let container = textContainer {

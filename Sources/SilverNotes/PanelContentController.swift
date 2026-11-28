@@ -1272,6 +1272,10 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         // placeholder at Standard width.
         titleLabel.isHidden = !searchField.isHidden
         if !searchField.isHidden {
+            // Make the window key first (v0.7.4): in the capture round
+            // the field showed a cursor but swallowed every keystroke
+            // because the panel was not key.
+            if let window = view.window, !window.isKeyWindow { window.makeKey() }
             view.window?.makeFirstResponder(searchField)
         } else if case .search = presentation {
             goBack()

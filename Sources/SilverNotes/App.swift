@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // other launch work can run.
         NSSetUncaughtExceptionHandler(silverNotesUncaughtExceptionHandler)
         Preferences.registerDefaults()
+        Preferences.applyAppearanceOverride()
         NoteStore.shared.load()
         PanelController.shared.setUp()
         // Arm the launch splash only after setUp() has run — it rides

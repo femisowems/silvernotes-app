@@ -14,6 +14,19 @@ import QuartzCore
 /// - Focus is captured before showing and restored to the previously
 ///   active app on hide (register §2.9).
 /// - The panel hides on screen lock, always (register §1.9).
+/// A panel that can always become key. The stock NSPanel is created
+/// borderless + nonactivating here, and on Femi's Mac it never reliably
+/// took key status: mouse clicks landed (menus, buttons, + Add item all
+/// worked) but keystrokes never reached any text field — note bodies,
+/// checklist items, and the search field all stayed empty in the
+/// v0.7.3 capture round (Nov 28), and Esc never fired because the Esc
+/// handler is gated on the panel being key. Guaranteeing key ability
+/// at the class level removes the reliance on the default behaviour.
+final class KeyablePanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
 final class PanelController: NSObject {
 
     static let shared = PanelController()
@@ -64,7 +77,7 @@ final class PanelController: NSObject {
 
     func setUp() {
         guard !didSetUp else { return }
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 600),
+        panel = KeyablePanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 600),
                         styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: false)
         panel.isFloatingPanel = true
@@ -123,9 +136,15 @@ final class PanelController: NSObject {
     // 300–560 pt clamp; Wide ~48% (audit 7.2). Compact is a DENSITY at
     // that same 34% width — "rows, not cards", per the design package
     // (Variation B/C prose and the spec table; Nov 26 audit item 8.2) —
-    // not a third, narrower width. Height runs from below the menu bar
-    // to the PHYSICAL screen bottom (audit 1.3) — a visible bottom Dock
-    // does not lift it. The side is remembered per display (audit 6.13).)
+    // not a third, narrower width. Height runs the full VISIBLE frame:
+    // below the menu bar down to the visible bottom. Audit 1.3
+    // originally ran it to the PHYSICAL screen bottom, but the v0.7.3
+    // capture round (Nov 28) showed the cost: with a visible bottom
+    // Dock the panel's bottom bar — note count, Settings gear — sits
+    // BEHIND the Dock and is unreachable ("being covered by the menus
+    // at the bottom"). The visible-frame bottom supersedes 1.3; with
+    // the Dock hidden or on a side edge the two bottoms coincide.
+    // The side is remembered per display (audit 6.13).)
 
     private func targetScreen() -> NSScreen {
         let mouse = NSEvent.mouseLocation
@@ -153,8 +172,8 @@ final class PanelController: NSObject {
         } else {
             x = side == .right ? screen.frame.maxX : screen.frame.minX - width
         }
-        let y = screen.frame.minY
-        let height = visibleFrame.maxY - screen.frame.minY
+        let y = visibleFrame.minY
+        let height = visibleFrame.maxY - visibleFrame.minY
         return NSRect(x: x, y: y, width: width, height: height)
     }
 
@@ -241,6 +260,12 @@ final class PanelController: NSObject {
                 if self.panel.frame != target || !self.panelIsOnScreen {
                     self.panel.setFrame(target, display: true)
                     self.panel.makeKeyAndOrderFront(nil)
+                }
+                // Key self-heal (v0.7.4): a shown panel that is not key
+                // swallows every keystroke — the v0.7.3 capture round's
+                // typing failures. Re-assert key status once settled.
+                if !self.panel.isKeyWindow {
+                    self.panel.makeKey()
                 }
                 print("SilverNotes: show() settled — frame \(self.panel.frame), onScreen \(self.panelIsOnScreen)")
             }

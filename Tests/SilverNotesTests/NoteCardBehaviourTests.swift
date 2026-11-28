@@ -91,4 +91,104 @@ final class NoteCardBehaviourTests: XCTestCase {
         XCTAssertEqual((responder as? NoteTextView)?.string, "Coffee, my way")
         XCTAssertEqual((responder as? NoteTextView)?.selectedRange(), NSRange(location: 14, length: 0))
     }
+
+    // MARK: v0.7.4 — the panel must be able to become key
+
+    /// The capture round's root failure: keystrokes never reached any
+    /// field in the panel. The panel class now guarantees key ability
+    /// regardless of its borderless, nonactivating style.
+    func testKeyablePanelCanBecomeKey() {
+        let panel = KeyablePanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 600),
+                                 styleMask: [.borderless, .nonactivatingPanel],
+                                 backing: .buffered, defer: false)
+        XCTAssertTrue(panel.canBecomeKey)
+        XCTAssertFalse(panel.canBecomeMain)
+    }
+
+    // MARK: v0.7.4 — wheel over a note scrolls the list
+
+    /// Scroll events are delivered only to the hit view and do not
+    /// travel the responder chain, so the card's scroll views hand
+    /// the event directly to the outer list scroll view. Builds the
+    /// real nesting (list → document → Passthrough → text view) and
+    /// asserts the handoff lands on the outer scroll view (a
+    /// recording stand-in — the stock NSScrollView's own scrolling
+    /// from there is AppKit's behaviour, not ours to test; the first
+    /// version of this test asserted on the clip origin and failed
+    /// in CI because a synthetic event in a never-displayed window
+    /// moves nothing).
+    func testWheelOverNoteTextScrollsTheOuterList() {
+        let outer = RecordingScrollView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
+        let document = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 1000))
+        outer.documentView = document
+        outer.hasVerticalScroller = true
+        let passthrough = PassthroughScrollView(frame: NSRect(x: 0, y: 800, width: 300, height: 100))
+        let textView = NoteTextView()
+        textView.frame = NSRect(x: 0, y: 0, width: 300, height: 100)
+        passthrough.documentView = textView
+        document.addSubview(passthrough)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = outer
+
+        // The ancestor walk names the right targets.
+        XCTAssertTrue(textView.enclosingScrollView(skipping: 1) === outer)
+        XCTAssertTrue(passthrough.enclosingScrollView() === outer)
+
+        let cgEvent = CGEvent(scrollWheelEvent2Source: nil, units: .line,
+                              wheelCount: 1, wheel1: -3, wheel2: 0, wheel3: 0)!
+        let event = NSEvent(cgEvent: cgEvent)!
+
+        textView.scrollWheel(with: event)
+        XCTAssertEqual(outer.receivedWheelEvents, 1,
+                       "wheel over the note text must be handed to the outer list")
+        passthrough.scrollWheel(with: event)
+        XCTAssertEqual(outer.receivedWheelEvents, 2,
+                       "wheel over the card's scroll view must be handed to the outer list")
+    }
+
+    // MARK: v0.7.4 — Aa popover placement (FormattingPopoverPlacement)
+
+    func testPopoverOpensBelowWhenThereIsRoom() {
+        XCTAssertEqual(FormattingPopoverPlacement.preferredEdge(
+            anchorBottomY: 500, anchorTopY: 700, panelHeight: 900, popoverHeight: 40), .minY)
+    }
+
+    func testPopoverFlipsAboveNearThePanelBottom() {
+        XCTAssertEqual(FormattingPopoverPlacement.preferredEdge(
+            anchorBottomY: 20, anchorTopY: 220, panelHeight: 900, popoverHeight: 40), .maxY)
+    }
+
+    func testPopoverPicksTheRoomierSideWhenNeitherFits() {
+        XCTAssertEqual(FormattingPopoverPlacement.preferredEdge(
+            anchorBottomY: 10, anchorTopY: 860, panelHeight: 900, popoverHeight: 40), .maxY)
+        XCTAssertEqual(FormattingPopoverPlacement.preferredEdge(
+            anchorBottomY: 44, anchorTopY: 880, panelHeight: 900, popoverHeight: 40), .minY)
+    }
+
+    // MARK: v0.7.4 — appearance override (Preferences)
+
+    func testAppearanceOverrideMapping() {
+        XCTAssertNil(AppAppearanceOverride.system.nsAppearance)
+        XCTAssertEqual(AppAppearanceOverride.light.nsAppearance?.name, .aqua)
+        XCTAssertEqual(AppAppearanceOverride.dark.nsAppearance?.name, .darkAqua)
+    }
+
+    func testAppearanceOverrideRoundTrips() {
+        let original = Preferences.appearanceOverride
+        Preferences.appearanceOverride = .dark
+        XCTAssertEqual(Preferences.appearanceOverride, .dark)
+        Preferences.appearanceOverride = .light
+        XCTAssertEqual(Preferences.appearanceOverride, .light)
+        Preferences.appearanceOverride = original
+    }
+}
+
+/// An outer list scroll view that records wheel events handed to it,
+/// for the v0.7.4 redirect test.
+private final class RecordingScrollView: NSScrollView {
+    private(set) var receivedWheelEvents = 0
+    override func scrollWheel(with event: NSEvent) {
+        receivedWheelEvents += 1
+    }
 }
