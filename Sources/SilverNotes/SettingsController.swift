@@ -26,6 +26,9 @@ final class SettingsController: NSObject, NSWindowDelegate {
     private var paneViews: [NSView] = []
     private var sidebarButtons: [NSButton] = []
     private var currentPaneIndex = 0
+    /// Every checkbox in every pane, registered by paneCheckbox (the
+    /// single factory) so refreshControlColors can re-tint them all.
+    private var checkboxButtons: [NSButton] = []
 
     // General pane
     private var launchAtLoginCheckbox: NSButton!
@@ -158,18 +161,18 @@ final class SettingsController: NSObject, NSWindowDelegate {
     }
 
     private func retintControls(in view: NSView) {
+        // Checkboxes: re-assert each title as an attributed string in
+        // the DYNAMIC primary text colour — a dynamic colour inside
+        // the string re-resolves at draw time, so the title can never
+        // freeze in the wrong appearance again.
+        for button in checkboxButtons {
+            let font = button.font ?? NSFont.systemFont(ofSize: 12)
+            button.attributedTitle = NSAttributedString(
+                string: button.title,
+                attributes: [.font: font, .foregroundColor: SNTheme.primaryText])
+            button.contentTintColor = SNTheme.primaryText
+        }
         for sub in view.subviews {
-            if let button = sub as? NSButton, button.buttonType == .switch {
-                // Checkbox: re-assert the title as an attributed
-                // string in the DYNAMIC primary text colour — a
-                // dynamic colour inside the string re-resolves at
-                // draw time, so the title can never freeze again.
-                let font = button.font ?? NSFont.systemFont(ofSize: 12)
-                button.attributedTitle = NSAttributedString(
-                    string: button.title,
-                    attributes: [.font: font, .foregroundColor: SNTheme.primaryText])
-                button.contentTintColor = SNTheme.primaryText
-            }
             if let control = sub as? NSControl {
                 control.needsDisplay = true
             }
@@ -212,6 +215,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
         button.font = NSFont.systemFont(ofSize: 12)
         button.frame = NSRect(x: 14, y: y, width: 336, height: 20)
         pane.addSubview(button)
+        checkboxButtons.append(button)
         return button
     }
 
