@@ -7,7 +7,7 @@
 <p align="center"><strong>Notes that live at the edge of your screen — one gesture away, never in your way.</strong></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.7.5-e4572e.svg" alt="Latest version">
+  <img src="https://img.shields.io/badge/version-v0.7.6-e4572e.svg" alt="Latest version">
   <img src="https://img.shields.io/badge/macOS-13%2B-silver" alt="macOS 13 or later">
   <img src="https://img.shields.io/badge/Swift-AppKit-orange" alt="Swift and AppKit">
   <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No dependencies">
@@ -24,13 +24,17 @@ nothing ever leaves the machine.
 
 *(Silver, for the light silver-grey panel the notes live on.)*
 
-> 🚧 **Work in progress** — SilverNotes is at **v0.7.5**: the
-> header pill gets a polish pass — bigger, bolder icon buttons
-> that brighten on hover, a + button whose glyph matches its
-> job (new folder, new note with a menu chevron, or empty
-> trash), a search toggle that shows when search is open, and
-> a title that no longer jumps when the back chevron appears —
-> on top of v0.7.4: keyboard input lands everywhere in the
+> 🚧 **Work in progress** — SilverNotes is at **v0.7.6**: the
+> floating header pill is gone — the header is now a native
+> toolbar: a flush bar with a hairline rule underneath, the
+> view title with a small subline (the local-only note in note
+> views, the folder count at Folders home), and bare glyph
+> buttons that wash in on hover — on top of v0.7.5: bolder
+> pill buttons and a + button whose glyph matches its job
+> (new folder, new note with a menu chevron, or empty trash),
+> a search toggle that shows when search is open, and a title
+> that no longer jumps — on top of v0.7.4: keyboard input
+> lands everywhere in the
 > panel, the mouse wheel scrolls the list over a note, Esc
 > closes the panel after a hotkey reopen, the bottom bar can
 > no longer hide behind the Dock, the Aa popover opens on the
