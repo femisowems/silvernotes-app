@@ -29,8 +29,17 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
     private let store: NoteStore
     private let headerView = NSView()
     private let pillView = NSView()
+    /// The hairline rule closing the toolbar's bottom (v0.7.6).
+    private let headerRule = NSView()
     private let captionLabel = NSTextField(labelWithString: "")
+    /// The green-dot local-only caption, built once in setup and
+    /// swapped in as the title subline in note views (v0.7.6).
+    private var localOnlyCaption: NSAttributedString!
+    /// The subline the current presentation calls for; the search
+    /// toggle consults it when restoring the caption (v0.7.6).
+    private var currentSubline: HeaderSubline = .localOnly
     private var headerHeightConstraint: NSLayoutConstraint!
+    private var titleTopConstraint: NSLayoutConstraint!
     private var backButtonWidthConstraint: NSLayoutConstraint!
     /// The title's two possible leading anchors (v0.6.0, rubric §1.4):
     /// after the back chevron when it shows, at the pill's own 12 pt
@@ -157,8 +166,8 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         // exactly that.
         view.bakeWithOwnAppearance {
             view.layer?.backgroundColor = SNTheme.panelBackground.cgColor
-            pillView.layer?.backgroundColor = SNTheme.headerPillBackground.cgColor
-            pillView.layer?.borderColor = SNTheme.headerPillBorder.cgColor
+            pillView.layer?.backgroundColor = NSColor.clear.cgColor
+            headerRule.layer?.backgroundColor = SNTheme.hairline.cgColor
             for button in pillButtons {
                 if let pill = button as? PillButton {
                     pill.refreshFill()
@@ -198,12 +207,13 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
 
     // MARK: Layout
 
-    /// Circular icon-button treatment inside the header pill.
+    /// Toolbar icon-button treatment (v0.7.6: a bare glyph at rest;
+    /// the wash appears on hover as a rounded rect).
     private func stylePillButton(_ button: NSButton) {
         button.bezelStyle = .inline
         button.isBordered = false
         button.wantsLayer = true
-        button.layer?.cornerRadius = 14
+        button.layer?.cornerRadius = 6
         button.translatesAutoresizingMaskIntoConstraints = false
         if let pill = button as? PillButton {
             pill.refreshFill()
@@ -285,19 +295,19 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         headerView.translatesAutoresizingMaskIntoConstraints = false
         column.addSubview(headerView)
 
-        // The header is a floating pill (design package): full pill
-        // radius, its own surface, the folder name in bold 13.
+        // The header is a flush native-style toolbar (v0.7.6,
+        // variation B, Femi's pick over the floating pill): the bar
+        // is the panel's own surface, closed underneath by a
+        // hairline rule; the buttons are bare glyphs.
         pillView.wantsLayer = true
-        pillView.layer?.cornerRadius = 20
-        pillView.layer?.backgroundColor = SNTheme.headerPillBackground.cgColor
-        pillView.layer?.borderWidth = 1
-        pillView.layer?.borderColor = SNTheme.headerPillBorder.cgColor
-        pillView.layer?.shadowColor = NSColor.black.cgColor
-        pillView.layer?.shadowOpacity = 0.07
-        pillView.layer?.shadowRadius = 4
-        pillView.layer?.shadowOffset = NSSize(width: 0, height: -1)
+        pillView.layer?.backgroundColor = NSColor.clear.cgColor
         pillView.translatesAutoresizingMaskIntoConstraints = false
         headerView.addSubview(pillView)
+
+        headerRule.wantsLayer = true
+        headerRule.layer?.backgroundColor = SNTheme.hairline.cgColor
+        headerRule.translatesAutoresizingMaskIntoConstraints = false
+        headerView.addSubview(headerRule)
 
         backButton.image = pillSymbol("chevron.left", accessibility: "Back")
         backButton.target = self
@@ -305,7 +315,7 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         stylePillButton(backButton)
         pillView.addSubview(backButton)
 
-        titleLabel.font = NSFont.systemFont(ofSize: 13, weight: .bold)
+        titleLabel.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
         titleLabel.textColor = SNTheme.primaryText
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -340,16 +350,19 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         pillView.addSubview(newButtonChevron)
         pillView.addSubview(newButton)
 
-        // Under-pill caption: a green dot + the local-first note.
+        // Title subline (v0.7.6): the green-dot local-first note,
+        // carried inside the bar under the title in note views;
+        // updateHeader swaps the string per presentation.
         let caption = NSMutableAttributedString(string: "●  ",
                                                 attributes: [.font: NSFont.systemFont(ofSize: 10.5),
                                                              .foregroundColor: SNTheme.taskDone])
         caption.append(NSAttributedString(string: "Local only — sync arrives in V1.1",
                                           attributes: [.font: NSFont.systemFont(ofSize: 10.5),
                                                        .foregroundColor: SNTheme.secondaryText]))
+        localOnlyCaption = caption
         captionLabel.attributedStringValue = caption
         captionLabel.translatesAutoresizingMaskIntoConstraints = false
-        headerView.addSubview(captionLabel)
+        pillView.addSubview(captionLabel)
 
         // Compact capture bar (audit 7.1): a field pinned under the
         // header; Return files the typed line as a note.
@@ -458,10 +471,11 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         dropOverlayLabel.translatesAutoresizingMaskIntoConstraints = false
         dropOverlay.addSubview(dropOverlayLabel)
 
-        headerHeightConstraint = headerView.heightAnchor.constraint(equalToConstant: 76)
+        headerHeightConstraint = headerView.heightAnchor.constraint(equalToConstant: 54)
         backButtonWidthConstraint = backButton.widthAnchor.constraint(equalToConstant: 28)
         titleToBackConstraint = titleLabel.leadingAnchor.constraint(equalTo: backButton.trailingAnchor, constant: 8)
         titleToPillConstraint = titleLabel.leadingAnchor.constraint(equalTo: pillView.leadingAnchor, constant: 12)
+        titleTopConstraint = titleLabel.topAnchor.constraint(equalTo: pillView.topAnchor, constant: 8)
         newButtonChevronWidthConstraint = newButtonChevron.widthAnchor.constraint(equalToConstant: 0)
         NSLayoutConstraint.activate([
             headerView.topAnchor.constraint(equalTo: column.topAnchor),
@@ -469,13 +483,18 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
             headerView.trailingAnchor.constraint(equalTo: column.trailingAnchor),
             headerHeightConstraint,
 
-            pillView.topAnchor.constraint(equalTo: headerView.topAnchor, constant: 12),
-            pillView.leadingAnchor.constraint(equalTo: headerView.leadingAnchor, constant: 12),
-            pillView.trailingAnchor.constraint(equalTo: headerView.trailingAnchor, constant: -12),
-            pillView.heightAnchor.constraint(equalToConstant: 40),
+            pillView.topAnchor.constraint(equalTo: headerView.topAnchor),
+            pillView.leadingAnchor.constraint(equalTo: headerView.leadingAnchor),
+            pillView.trailingAnchor.constraint(equalTo: headerView.trailingAnchor),
+            pillView.bottomAnchor.constraint(equalTo: headerView.bottomAnchor),
 
-            captionLabel.topAnchor.constraint(equalTo: pillView.bottomAnchor, constant: 6),
-            captionLabel.leadingAnchor.constraint(equalTo: headerView.leadingAnchor, constant: 16),
+            headerRule.leadingAnchor.constraint(equalTo: headerView.leadingAnchor),
+            headerRule.trailingAnchor.constraint(equalTo: headerView.trailingAnchor),
+            headerRule.bottomAnchor.constraint(equalTo: headerView.bottomAnchor),
+            headerRule.heightAnchor.constraint(equalToConstant: 1),
+
+            captionLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 1),
+            captionLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
 
             backButton.leadingAnchor.constraint(equalTo: pillView.leadingAnchor, constant: 12),
             backButton.centerYAnchor.constraint(equalTo: pillView.centerYAnchor),
@@ -483,7 +502,7 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
             backButton.heightAnchor.constraint(equalToConstant: 28),
 
             titleToBackConstraint,
-            titleLabel.centerYAnchor.constraint(equalTo: pillView.centerYAnchor),
+            titleTopConstraint,
 
             // The search field flexes across the space the (hidden)
             // title vacates — v0.6.0 fixes the clipped "Search all
@@ -493,7 +512,7 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
             searchField.trailingAnchor.constraint(equalTo: searchButton.leadingAnchor, constant: -8),
             searchField.centerYAnchor.constraint(equalTo: pillView.centerYAnchor),
 
-            newButton.trailingAnchor.constraint(equalTo: pillView.trailingAnchor, constant: -8),
+            newButton.trailingAnchor.constraint(equalTo: pillView.trailingAnchor, constant: -12),
             newButton.centerYAnchor.constraint(equalTo: pillView.centerYAnchor),
             newButton.widthAnchor.constraint(equalToConstant: 28),
             newButton.heightAnchor.constraint(equalToConstant: 28),
@@ -602,20 +621,36 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         }
     }
 
-    /// Header shape per presentation: the folder home drops the back
-    /// chevron and the under-pill caption; note lists show both. In Wide
-    /// the rail replaces the home step, so the chevron never shows.
-    private func updateHeader(backVisible: Bool, captionVisible: Bool) {
+    /// Header shape per presentation (v0.7.6 native toolbar): the
+    /// back chevron shows outside Folders home (never in Wide, where
+    /// the rail replaces the home step), and its slot is always
+    /// reserved — width stays 28, the title always follows it — so
+    /// the title never jumps sideways. The subline under the title
+    /// carries the local-only caption in note views, the folder
+    /// count at Folders home, and nothing in Trash (the bar slims
+    /// to 42 there and the title drops to centre).
+    private func updateHeader(backVisible: Bool) {
         let showBack = backVisible && !isWide
         backButton.isHidden = !showBack
-        // v0.7.5: the back chevron's slot is always reserved — its
-        // width stays 28 and the title always follows it — so the
-        // title no longer jumps sideways between home and a folder
-        // (a deliberate deviation from rubric §1.4's home inset).
         titleToPillConstraint?.isActive = false
         titleToBackConstraint?.isActive = true
-        captionLabel.isHidden = !captionVisible
-        headerHeightConstraint?.constant = captionVisible ? 76 : 60
+        let subline = HeaderSubline.subline(for: presentation)
+        currentSubline = subline
+        switch subline {
+        case .localOnly:
+            captionLabel.attributedStringValue = localOnlyCaption
+        case .folders:
+            let count = store.folders.count
+            captionLabel.attributedStringValue = NSAttributedString(
+                string: "\(count) folder\(count == 1 ? "" : "s") · flat list",
+                attributes: [.font: NSFont.systemFont(ofSize: 10.5),
+                             .foregroundColor: SNTheme.secondaryText])
+        case .none:
+            break
+        }
+        captionLabel.isHidden = subline == .none || !searchField.isHidden
+        headerHeightConstraint?.constant = subline == .none ? 42 : 54
+        titleTopConstraint?.constant = subline == .none ? 13 : 8
     }
 
     /// Points the + button at the current presentation's action
@@ -696,7 +731,7 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         case .folders:
             clearStack()
             currentListNotes = []
-            updateHeader(backVisible: false, captionVisible: false)
+            updateHeader(backVisible: false)
             titleLabel.stringValue = "Folders"
             applyHeaderAction()
             let allRow = UtilityRowView(symbol: "square.grid.2x2", title: "All Notes",
@@ -717,31 +752,33 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
             let trash = trashRow()
             stackView.addArrangedSubview(trash)
             pinWidth(trash)
-            updateBottomBar(countText: "\(store.folders.count) folder\(store.folders.count == 1 ? "" : "s") · flat list")
+            // The count lives in the header subline now (v0.7.6);
+            // the bottom bar's left side stays empty at Folders home.
+            updateBottomBar(countText: "")
 
         case .notes(let folderID):
-            updateHeader(backVisible: true, captionVisible: true)
+            updateHeader(backVisible: true)
             titleLabel.stringValue = store.folder(id: folderID)?.name ?? "Notes"
             applyHeaderAction()
             showNotes(store.notes(in: folderID),
                       emptyState: .folder(name: store.folder(id: folderID)?.name ?? "this folder"))
 
         case .allNotes:
-            updateHeader(backVisible: true, captionVisible: true)
+            updateHeader(backVisible: true)
             titleLabel.stringValue = "All Notes"
             applyHeaderAction()
             showNotes(store.allNotes, emptyState: .message(headline: "No notes yet",
                                                            body: "Notes from every folder will gather here."))
 
         case .pinnedNotes:
-            updateHeader(backVisible: true, captionVisible: true)
+            updateHeader(backVisible: true)
             titleLabel.stringValue = "Pinned"
             applyHeaderAction()
             showNotes(store.pinnedNotes, emptyState: .message(headline: "Nothing pinned yet",
                                                               body: "Pin a note and it will live here."))
 
         case .trash:
-            updateHeader(backVisible: true, captionVisible: false)
+            updateHeader(backVisible: true)
             titleLabel.stringValue = "Trash"
             applyHeaderAction()
             let trashed = store.trashedNotes
@@ -771,7 +808,7 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
             }
 
         case .search(let query):
-            updateHeader(backVisible: true, captionVisible: true)
+            updateHeader(backVisible: true)
             titleLabel.stringValue = "Search"
             applyHeaderAction()
             let results = store.search(query)
@@ -1318,6 +1355,9 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         // (v0.6.0): that is what gives it room for the full
         // placeholder at Standard width.
         titleLabel.isHidden = !searchField.isHidden
+        // The subline belongs to the title block: it hides with the
+        // title while searching and returns with it (v0.7.6).
+        captionLabel.isHidden = !searchField.isHidden || currentSubline == .none
         if !searchField.isHidden {
             // Make the window key first (v0.7.4): in the capture round
             // the field showed a cursor but swallowed every keystroke
@@ -2284,6 +2324,23 @@ private final class TrashRowView: NSView {
 }
 
 
+/// What the title's subline carries in the current presentation
+/// (v0.7.6 native toolbar): the local-only caption in note views,
+/// the folder count at Folders home, nothing in Trash.
+enum HeaderSubline: Equatable {
+    case none
+    case localOnly
+    case folders
+
+    static func subline(for presentation: PanelContentController.Presentation) -> HeaderSubline {
+        switch presentation {
+        case .folders: return .folders
+        case .trash: return .none
+        case .notes, .allNotes, .pinnedNotes, .search: return .localOnly
+        }
+    }
+}
+
 /// What the header's + button means in the current presentation
 /// (v0.7.5): the glyph, tooltip and menu chevron follow the action,
 /// so one plus sign no longer stands for three different jobs.
@@ -2320,9 +2377,10 @@ enum HeaderAction: Equatable {
     var showsMenuChevron: Bool { self == .newNoteMenu }
 }
 
-/// A header-pill icon button (v0.7.5): its circular wash brightens
-/// on hover, and it can carry an accent-filled active state (the
-/// search toggle while the search field is open).
+/// A header toolbar button (a pill button in v0.7.5; v0.7.6's
+/// native toolbar makes it a bare glyph at rest): a subtle rounded
+/// wash appears on hover, and it can carry an accent-filled active
+/// state (the search toggle while the search field is open).
 final class PillButton: NSButton {
     private(set) var isHovering = false
 
@@ -2351,18 +2409,21 @@ final class PillButton: NSButton {
         refreshFill()
     }
 
-    /// (Re)paints the circular wash for the current state, resolved
-    /// against the button's own appearance — the same discipline as
-    /// the panel's chrome re-bake.
+    /// (Re)paints the wash for the current state, resolved against
+    /// the button's own appearance — the same discipline as the
+    /// panel's chrome re-bake. At rest there is no wash at all
+    /// (v0.7.6 native toolbar).
     func refreshFill() {
         wantsLayer = true
         bakeWithOwnAppearance {
             if isActiveState {
                 layer?.backgroundColor = SNTheme.accent.cgColor
                 contentTintColor = .white
+            } else if isHovering {
+                layer?.backgroundColor = SNTheme.hoverBackground.cgColor
+                contentTintColor = SNTheme.primaryText
             } else {
-                layer?.backgroundColor = (isHovering ? SNTheme.pillButtonHoverBackground
-                                                     : SNTheme.pillButtonBackground).cgColor
+                layer?.backgroundColor = NSColor.clear.cgColor
                 contentTintColor = SNTheme.primaryText
             }
         }

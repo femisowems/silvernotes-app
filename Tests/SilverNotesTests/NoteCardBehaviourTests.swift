@@ -194,6 +194,15 @@ final class NoteCardBehaviourTests: XCTestCase {
         XCTAssertEqual(HeaderAction.action(for: .search(query: "x")), .newNoteMenu)
     }
 
+    func testHeaderSublineMapping() {
+        XCTAssertEqual(HeaderSubline.subline(for: .folders), .folders)
+        XCTAssertEqual(HeaderSubline.subline(for: .trash), .none)
+        XCTAssertEqual(HeaderSubline.subline(for: .notes(folderID: UUID())), .localOnly)
+        XCTAssertEqual(HeaderSubline.subline(for: .allNotes), .localOnly)
+        XCTAssertEqual(HeaderSubline.subline(for: .pinnedNotes), .localOnly)
+        XCTAssertEqual(HeaderSubline.subline(for: .search(query: "x")), .localOnly)
+    }
+
     func testHeaderActionGlyphsAndChevron() {
         XCTAssertEqual(HeaderAction.newFolder.symbolName, "folder.badge.plus")
         XCTAssertEqual(HeaderAction.newNoteMenu.symbolName, "plus")
