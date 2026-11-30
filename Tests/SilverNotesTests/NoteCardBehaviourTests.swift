@@ -147,23 +147,26 @@ final class NoteCardBehaviourTests: XCTestCase {
                        "wheel over the card's scroll view must be handed to the outer list")
     }
 
-    // MARK: v0.7.4 — Aa popover placement (FormattingPopoverPlacement)
+    // MARK: v0.7.8 — inline formatting strip (Variation 2)
 
-    func testPopoverOpensBelowWhenThereIsRoom() {
-        XCTAssertEqual(FormattingPopoverPlacement.preferredEdge(
-            anchorBottomY: 500, anchorTopY: 700, panelHeight: 900, popoverHeight: 40), .minY)
+    func testFormattingStripTogglesInsideTheCard() {
+        let card = NoteCardView(note: SNNote(folderID: UUID(), body: "Some text"))
+        XCTAssertFalse(card.isFormattingStripOpen)
+        card.toggleFormattingStrip()
+        XCTAssertTrue(card.isFormattingStripOpen)
+        card.toggleFormattingStrip()
+        XCTAssertFalse(card.isFormattingStripOpen)
     }
 
-    func testPopoverFlipsAboveNearThePanelBottom() {
-        XCTAssertEqual(FormattingPopoverPlacement.preferredEdge(
-            anchorBottomY: 20, anchorTopY: 220, panelHeight: 900, popoverHeight: 40), .maxY)
-    }
-
-    func testPopoverPicksTheRoomierSideWhenNeitherFits() {
-        XCTAssertEqual(FormattingPopoverPlacement.preferredEdge(
-            anchorBottomY: 10, anchorTopY: 860, panelHeight: 900, popoverHeight: 40), .maxY)
-        XCTAssertEqual(FormattingPopoverPlacement.preferredEdge(
-            anchorBottomY: 44, anchorTopY: 880, panelHeight: 900, popoverHeight: 40), .minY)
+    func testOnlyOneFormattingStripOpenAtATime() {
+        let first = NoteCardView(note: SNNote(folderID: UUID(), body: "One"))
+        let second = NoteCardView(note: SNNote(folderID: UUID(), body: "Two"))
+        first.toggleFormattingStrip()
+        XCTAssertTrue(first.isFormattingStripOpen)
+        second.toggleFormattingStrip()
+        XCTAssertFalse(first.isFormattingStripOpen, "opening a second card's strip closes the first")
+        XCTAssertTrue(second.isFormattingStripOpen)
+        second.toggleFormattingStrip()
     }
 
     // MARK: v0.7.4 — appearance override (Preferences)
@@ -213,6 +216,70 @@ final class NoteCardBehaviourTests: XCTestCase {
         XCTAssertTrue(HeaderAction.newNoteMenu.showsMenuChevron)
         XCTAssertFalse(HeaderAction.newFolder.showsMenuChevron)
         XCTAssertFalse(HeaderAction.emptyTrash.showsMenuChevron)
+    }
+
+    // MARK: v0.7.8 — checklist checkbox hit test (#34)
+
+    /// A laid-out editor exactly as the card builds one: the text
+    /// view sized, its string set, rendering refreshed (which
+    /// installs the layout-manager delegate that draws the tick).
+    private func laidOutEditor(body: String) -> NoteTextView {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let editor = NoteTextView()
+        editor.frame = NSRect(x: 0, y: 0, width: 320, height: 200)
+        window.contentView?.addSubview(editor)
+        editor.string = body
+        editor.refreshRendering()
+        editor.layoutManager?.ensureLayout(for: editor.textContainer!)
+        return editor
+    }
+
+    /// The centre of the drawn tick for the task at `taskIndex`,
+    /// computed exactly as SNLayoutManager draws it (the checkbox
+    /// glyph's midX, the line fragment's midY), converted to the
+    /// text view's coordinates — where a user's click lands.
+    private func tickCentre(in editor: NoteTextView, taskIndex: Int) -> NSPoint {
+        // A missing marker must fail the assertion, not crash the
+        // suite: return an off-view point (taskMarker reads it as
+        // "not on a tick") when the render produced no such task.
+        guard editor.taskMarkers.indices.contains(taskIndex) else {
+            return NSPoint(x: -999, y: -999)
+        }
+        let marker = editor.taskMarkers[taskIndex]
+        let glyphRange = editor.layoutManager!.glyphRange(forCharacterRange: marker.checkboxCharRange,
+                                                           actualCharacterRange: nil)
+        let bounds = editor.layoutManager!.boundingRect(forGlyphRange: glyphRange, in: editor.textContainer!)
+        let fragment = editor.layoutManager!.lineFragmentRect(forGlyphAt: glyphRange.location, effectiveRange: nil)
+        return NSPoint(x: bounds.midX + editor.textContainerInset.width,
+                       y: fragment.midY + editor.textContainerInset.height)
+    }
+
+    func testCheckboxClickOnTheDrawnTickToggles() {
+        let editor = laidOutEditor(body: "- [ ] Buy milk\n- [x] Done thing")
+        let first = editor.taskMarker(forClickAt: tickCentre(in: editor, taskIndex: 0))
+        XCTAssertEqual(first?.isChecked, false)
+        let second = editor.taskMarker(forClickAt: tickCentre(in: editor, taskIndex: 1))
+        XCTAssertEqual(second?.isChecked, true)
+    }
+
+    func testCheckboxClickOnTaskTextDoesNotToggle() {
+        let editor = laidOutEditor(body: "- [ ] Buy milk")
+        let glyphIndex = editor.layoutManager!.glyphIndexForCharacter(at: 11)
+        let fragment = editor.layoutManager!.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil)
+        let glyphRect = editor.layoutManager!.boundingRect(forGlyphRange: NSRange(location: glyphIndex, length: 1),
+                                                            in: editor.textContainer!)
+        XCTAssertNil(editor.taskMarker(forClickAt: NSPoint(x: glyphRect.minX + 2, y: fragment.midY)))
+    }
+
+    func testCheckboxClickOnEmptyTaskLine() {
+        let editor = laidOutEditor(body: "- [ ] Buy milk\n- [ ] ")
+        // The empty task's tick still toggles…
+        let marker = editor.taskMarker(forClickAt: tickCentre(in: editor, taskIndex: 1))
+        XCTAssertEqual(marker?.isChecked, false)
+        // …but the rest of the empty line is for typing, not toggling.
+        let centre = tickCentre(in: editor, taskIndex: 1)
+        XCTAssertNil(editor.taskMarker(forClickAt: NSPoint(x: 200, y: centre.y)))
     }
 }
 

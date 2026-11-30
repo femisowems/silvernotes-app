@@ -282,8 +282,8 @@ final class NoteStoreTests: XCTestCase {
         let note = store.createNote(in: a.id,
                                     body: NoteKind.checklist.seedBody,
                                     mode: NoteKind.checklist.mode)
-        XCTAssertEqual(note.taskProgress.total, 3,
-                       "the checklist seed must parse as three tasks")
+        XCTAssertEqual(note.taskProgress.total, 1,
+                       "the checklist seed must parse as one task (v0.7.8: a single empty task; Enter adds the next)")
         XCTAssertEqual(note.taskProgress.done, 0)
     }
 
@@ -324,7 +324,7 @@ final class NoteStoreTests: XCTestCase {
 
         // A checklist whose first task is still empty names itself
         // by its progress instead of "Untitled note" (v0.7.2).
-        XCTAssertEqual(title(NoteKind.checklist.seedBody), "Checklist · 0 of 3 done")
+        XCTAssertEqual(title(NoteKind.checklist.seedBody), "Checklist · 0 of 1 done")
         XCTAssertEqual(title("- [ ] \n- [x] a\n- [ ] b"), "Checklist · 1 of 3 done")
 
         // Non-task first lines behave exactly as before.
