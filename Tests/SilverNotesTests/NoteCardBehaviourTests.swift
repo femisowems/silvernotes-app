@@ -226,7 +226,8 @@ final class NoteCardBehaviourTests: XCTestCase {
     private func laidOutEditor(body: String) -> NoteTextView {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
                               styleMask: [.borderless], backing: .buffered, defer: false)
-        let editor = NoteTextView(frame: NSRect(x: 0, y: 0, width: 320, height: 200))
+        let editor = NoteTextView()
+        editor.frame = NSRect(x: 0, y: 0, width: 320, height: 200)
         window.contentView?.addSubview(editor)
         editor.string = body
         editor.refreshRendering()
