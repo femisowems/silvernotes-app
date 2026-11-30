@@ -240,6 +240,12 @@ final class NoteCardBehaviourTests: XCTestCase {
     /// glyph's midX, the line fragment's midY), converted to the
     /// text view's coordinates — where a user's click lands.
     private func tickCentre(in editor: NoteTextView, taskIndex: Int) -> NSPoint {
+        // A missing marker must fail the assertion, not crash the
+        // suite: return an off-view point (taskMarker reads it as
+        // "not on a tick") when the render produced no such task.
+        guard editor.taskMarkers.indices.contains(taskIndex) else {
+            return NSPoint(x: -999, y: -999)
+        }
         let marker = editor.taskMarkers[taskIndex]
         let glyphRange = editor.layoutManager!.glyphRange(forCharacterRange: marker.checkboxCharRange,
                                                            actualCharacterRange: nil)
@@ -250,7 +256,7 @@ final class NoteCardBehaviourTests: XCTestCase {
     }
 
     func testCheckboxClickOnTheDrawnTickToggles() {
-        let editor = laidOutEditor(body: "- [] Buy milk\n- [x] Done thing")
+        let editor = laidOutEditor(body: "- [ ] Buy milk\n- [x] Done thing")
         let first = editor.taskMarker(forClickAt: tickCentre(in: editor, taskIndex: 0))
         XCTAssertEqual(first?.isChecked, false)
         let second = editor.taskMarker(forClickAt: tickCentre(in: editor, taskIndex: 1))
@@ -258,7 +264,7 @@ final class NoteCardBehaviourTests: XCTestCase {
     }
 
     func testCheckboxClickOnTaskTextDoesNotToggle() {
-        let editor = laidOutEditor(body: "- [] Buy milk")
+        let editor = laidOutEditor(body: "- [ ] Buy milk")
         let glyphIndex = editor.layoutManager!.glyphIndexForCharacter(at: 11)
         let fragment = editor.layoutManager!.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil)
         let glyphRect = editor.layoutManager!.boundingRect(forGlyphRange: NSRange(location: glyphIndex, length: 1),
@@ -267,7 +273,7 @@ final class NoteCardBehaviourTests: XCTestCase {
     }
 
     func testCheckboxClickOnEmptyTaskLine() {
-        let editor = laidOutEditor(body: "- [] Buy milk\n- [] ")
+        let editor = laidOutEditor(body: "- [ ] Buy milk\n- [ ] ")
         // The empty task's tick still toggles…
         let marker = editor.taskMarker(forClickAt: tickCentre(in: editor, taskIndex: 1))
         XCTAssertEqual(marker?.isChecked, false)
