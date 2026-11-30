@@ -166,6 +166,84 @@ final class NoteCardBehaviourTests: XCTestCase {
             anchorBottomY: 44, anchorTopY: 880, panelHeight: 900, popoverHeight: 40), .minY)
     }
 
+    func testPopoverDoesNotSqueezeBelowABottomCard() {
+        // The Part 5 field case (Nov 30, issue #19): ~50 pt below the
+        // card satisfied the old height + 8 rule, and the popover sat
+        // on the panel's bottom edge covering the note count. The
+        // comfortable-below rule sends it above instead.
+        XCTAssertEqual(FormattingPopoverPlacement.preferredEdge(
+            anchorBottomY: 50, anchorTopY: 200, panelHeight: 900, popoverHeight: 40), .maxY)
+    }
+
+    // MARK: v0.7.8 — checklist checkbox hit test (NoteTextView.taskMarker)
+
+    /// A laid-out editor holding `body`, in a window so the layout
+    /// manager produces real glyph geometry.
+    private func laidOutEditor(body: String) -> NoteTextView {
+        let textView = NoteTextView()
+        textView.frame = NSRect(x: 0, y: 0, width: 320, height: 200)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = textView
+        textView.string = body
+        textView.refreshRendering()
+        textView.layoutManager?.ensureLayout(for: textView.textContainer!)
+        return textView
+    }
+
+    /// The centre of the drawn tick for the checkbox character at
+    /// `charIndex`, in text-view coordinates (the layout manager
+    /// centres the tick on that character's glyph cell).
+    private func tickCentre(in textView: NoteTextView, charIndex: Int) -> NSPoint {
+        let layoutManager = textView.layoutManager!
+        let container = textView.textContainer!
+        let glyphRange = layoutManager.glyphRange(forCharacterRange: NSRange(location: charIndex, length: 1),
+                                                  actualCharacterRange: nil)
+        let rect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: container)
+        return NSPoint(x: rect.midX + textView.textContainerInset.width,
+                       y: rect.midY + textView.textContainerInset.height)
+    }
+
+    func testCheckboxClickOnTheDrawnTickToggles() {
+        let textView = laidOutEditor(body: "- [ ] Buy milk\n- [x] Done thing")
+        let marker = textView.taskMarker(forClickAt: tickCentre(in: textView, charIndex: 3))
+        XCTAssertEqual(marker?.checkboxCharRange.location, 3)
+        XCTAssertEqual(marker?.isChecked, false)
+        // The second line's tick, already checked.
+        let second = textView.taskMarker(forClickAt: tickCentre(in: textView, charIndex: 18))
+        XCTAssertEqual(second?.checkboxCharRange.location, 18)
+        XCTAssertEqual(second?.isChecked, true)
+    }
+
+    func testCheckboxClickOnTaskTextDoesNotToggle() {
+        let textView = laidOutEditor(body: "- [ ] Buy milk")
+        // The middle of the word "milk" (character 11) is caret
+        // territory, not the checkbox.
+        let layoutManager = textView.layoutManager!
+        let container = textView.textContainer!
+        let glyphRange = layoutManager.glyphRange(forCharacterRange: NSRange(location: 11, length: 1),
+                                                  actualCharacterRange: nil)
+        let rect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: container)
+        let point = NSPoint(x: rect.midX + textView.textContainerInset.width,
+                            y: rect.midY + textView.textContainerInset.height)
+        XCTAssertNil(textView.taskMarker(forClickAt: point))
+    }
+
+    func testCheckboxClickOnEmptyTaskLine() {
+        let textView = laidOutEditor(body: "- [ ] Buy milk\n- [ ] ")
+        // The empty second line's tick zone toggles…
+        let marker = textView.taskMarker(forClickAt: tickCentre(in: textView, charIndex: 18))
+        XCTAssertEqual(marker?.checkboxCharRange.location, 18)
+        // …but a click further right on the empty line is for typing.
+        let layoutManager = textView.layoutManager!
+        let container = textView.textContainer!
+        let glyphIndex = layoutManager.glyphIndexForCharacter(at: 15)
+        let fragment = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil)
+        let farPoint = NSPoint(x: 200 + textView.textContainerInset.width,
+                               y: fragment.midY + textView.textContainerInset.height)
+        XCTAssertNil(textView.taskMarker(forClickAt: farPoint))
+    }
+
     // MARK: v0.7.4 — appearance override (Preferences)
 
     func testAppearanceOverrideMapping() {

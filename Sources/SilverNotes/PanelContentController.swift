@@ -1372,11 +1372,32 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
     }
 
+    /// The presentation search was entered from, restored when the
+    /// query is cleared (v0.7.8).
+    private var preSearchPresentation: Presentation?
+
     private func applySearch() {
         let query = searchField.stringValue
         if query.isEmpty {
-            if case .notes = presentation { reload() }
+            // Clearing the text must bring the feed back (Femi, Nov 30:
+            // the Part 5 re-test left the filtered results stuck on
+            // screen after the text was deleted). Search is entered
+            // from a folder / All Notes / Pinned view — return to
+            // whichever it was. The old code only reloaded for the
+            // .notes case, so clearing from All Notes did nothing.
+            if case .search = presentation {
+                presentation = preSearchPresentation ?? .allNotes
+                preSearchPresentation = nil
+                reload()
+            } else if case .notes = presentation {
+                reload()
+            }
             return
+        }
+        if case .search = presentation {
+            // Already searching — just a new query.
+        } else {
+            preSearchPresentation = presentation
         }
         presentation = .search(query: query)
         reload()

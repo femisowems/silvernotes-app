@@ -39,9 +39,16 @@ enum FormattingPopoverPlacement {
                               panelHeight: CGFloat, popoverHeight: CGFloat) -> NSRectEdge {
         let roomBelow = anchorBottomY
         let roomAbove = panelHeight - anchorTopY
-        let needed = popoverHeight + 8
-        if roomBelow >= needed { return .minY }   // popover hangs below the card
-        if roomAbove >= needed { return .maxY }   // popover sits above the card
+        // Below must be COMFORTABLE, not merely sufficient (v0.7.8):
+        // the popover's real footprint is its height + arrow + the
+        // panel's 36 pt bottom bar it must never cover. The Part 5
+        // re-test's bottom card left ~50 pt below; the old rule
+        // needed only height + 8, chose below, and the popover sat
+        // flush on the panel's bottom edge covering the note count
+        // (issue #19). Above only needs the popover itself to fit.
+        let comfortableBelow = popoverHeight + 48
+        if roomBelow >= comfortableBelow { return .minY }   // popover hangs below the card
+        if roomAbove >= popoverHeight + 8 { return .maxY }  // popover sits above the card
         return roomBelow >= roomAbove ? .minY : .maxY
     }
 }
@@ -1112,16 +1119,23 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     func toggleFold() {
         guard let note = store.note(id: noteID) else { return }
         let folded = !note.isFolded
-        store.setNoteFolded(id: noteID, folded: folded)
-        if let updated = store.note(id: noteID) {
-            // 200 ms ease-in-out, per the design package's motion table.
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.2
-                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                context.allowsImplicitAnimation = true
-                applyFold(folded, note: updated)
-                layoutSubtreeIfNeeded()
-            }
+        // 200 ms ease-in-out, per the design package's motion table.
+        // The flip goes through the FULL configure path (v0.7.8), not
+        // a bare applyFold: setNoteFolded now notifies, and
+        // reloadFromStore reconfigures the card end-to-end — fold
+        // visuals, a fresh render, and a re-measured text height.
+        // The old local-only applyFold left the card's configured
+        // state stale against the store, and the Part 5 re-test
+        // (Nov 30) recorded an unfolded card whose body never came
+        // back. Constraint changes inside configure animate under
+        // this context; visibility flips apply immediately.
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.2
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            context.allowsImplicitAnimation = true
+            store.setNoteFolded(id: noteID, folded: folded)
+            reloadFromStore()
+            layoutSubtreeIfNeeded()
         }
     }
 

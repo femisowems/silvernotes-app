@@ -519,8 +519,19 @@ final class PanelController: NSObject {
         }
     }
 
+    /// When the active Space last changed. Clicks that belong to
+    /// the switch itself — picking a desktop in Mission Control,
+    /// the landing click on the new desktop — arrive through the
+    /// global click monitor as ordinary clicks outside the panel
+    /// and used to hide it, so the panel's open/closed state flipped
+    /// as the user moved between desktops (Femi's recording, Nov 30,
+    /// LVR review 17 / issue #33). The panel lives on every Space;
+    /// switching to it is not clicking away from it.
+    private var lastSpaceChangeAt = Date.distantPast
+
     private func handleGlobalClick(_ event: NSEvent) {
         guard isPanelVisible, !Preferences.panelPinned, !autoHideSuspended else { return }
+        if Date().timeIntervalSince(lastSpaceChangeAt) < 0.8 { return }
         let mouse = NSEvent.mouseLocation
         if panel.frame.contains(mouse) || sliver.frame.contains(mouse) { return }
         hide()
@@ -576,8 +587,15 @@ final class PanelController: NSObject {
     }
 
     @objc private func activeSpaceDidChange() {
+        lastSpaceChangeAt = Date()
         if isPanelVisible, let screen = panel.screen {
             panel.setFrame(panelFrame(on: screen, visible: true), display: true)
+        } else if !isPanelVisible {
+            // The collapsed tab belongs on the new Space too
+            // (issue #33: stretches of the Nov 30 recording show
+            // desktops with no tab at all). Re-assert it.
+            positionSliver()
+            sliver.orderFront(nil)
         }
     }
 }
