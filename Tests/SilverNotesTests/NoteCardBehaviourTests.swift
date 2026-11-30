@@ -235,21 +235,25 @@ final class NoteCardBehaviourTests: XCTestCase {
         return editor
     }
 
-    /// The centre of the drawn tick for the task whose checkbox
-    /// character sits at `charIndex` — where a user's click lands.
-    private func tickCentre(in editor: NoteTextView, charIndex: Int) -> NSPoint {
-        let glyphIndex = editor.layoutManager!.glyphIndexForCharacter(at: charIndex)
-        let fragment = editor.layoutManager!.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil)
-        let glyphRect = editor.layoutManager!.boundingRect(forGlyphRange: NSRange(location: glyphIndex, length: 1),
-                                                            in: editor.textContainer!)
-        return NSPoint(x: glyphRect.minX + 7.5, y: fragment.midY)
+    /// The centre of the drawn tick for the task at `taskIndex`,
+    /// computed exactly as SNLayoutManager draws it (the checkbox
+    /// glyph's midX, the line fragment's midY), converted to the
+    /// text view's coordinates — where a user's click lands.
+    private func tickCentre(in editor: NoteTextView, taskIndex: Int) -> NSPoint {
+        let marker = editor.taskMarkers[taskIndex]
+        let glyphRange = editor.layoutManager!.glyphRange(forCharacterRange: marker.checkboxCharRange,
+                                                           actualCharacterRange: nil)
+        let bounds = editor.layoutManager!.boundingRect(forGlyphRange: glyphRange, in: editor.textContainer!)
+        let fragment = editor.layoutManager!.lineFragmentRect(forGlyphAt: glyphRange.location, effectiveRange: nil)
+        return NSPoint(x: bounds.midX + editor.textContainerInset.width,
+                       y: fragment.midY + editor.textContainerInset.height)
     }
 
     func testCheckboxClickOnTheDrawnTickToggles() {
         let editor = laidOutEditor(body: "- [] Buy milk\n- [x] Done thing")
-        let first = editor.taskMarker(forClickAt: tickCentre(in: editor, charIndex: 3))
+        let first = editor.taskMarker(forClickAt: tickCentre(in: editor, taskIndex: 0))
         XCTAssertEqual(first?.isChecked, false)
-        let second = editor.taskMarker(forClickAt: tickCentre(in: editor, charIndex: 18))
+        let second = editor.taskMarker(forClickAt: tickCentre(in: editor, taskIndex: 1))
         XCTAssertEqual(second?.isChecked, true)
     }
 
@@ -265,12 +269,11 @@ final class NoteCardBehaviourTests: XCTestCase {
     func testCheckboxClickOnEmptyTaskLine() {
         let editor = laidOutEditor(body: "- [] Buy milk\n- [] ")
         // The empty task's tick still toggles…
-        let marker = editor.taskMarker(forClickAt: tickCentre(in: editor, charIndex: 18))
+        let marker = editor.taskMarker(forClickAt: tickCentre(in: editor, taskIndex: 1))
         XCTAssertEqual(marker?.isChecked, false)
         // …but the rest of the empty line is for typing, not toggling.
-        let fragment = editor.layoutManager!.lineFragmentRect(
-            forGlyphAt: editor.layoutManager!.glyphIndexForCharacter(at: 18), effectiveRange: nil)
-        XCTAssertNil(editor.taskMarker(forClickAt: NSPoint(x: 200, y: fragment.midY)))
+        let centre = tickCentre(in: editor, taskIndex: 1)
+        XCTAssertNil(editor.taskMarker(forClickAt: NSPoint(x: 200, y: centre.y)))
     }
 }
 
