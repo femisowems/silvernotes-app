@@ -26,32 +26,10 @@ enum NoteTextCap {
     }
 }
 
-/// Aa popover placement (v0.7.4). The popover is anchored to the whole
-/// CARD (not the small Aa button) so it centres over the panel's width
-/// instead of spilling past the panel's edge, and it opens on
-/// whichever side of the card has room: the v0.7.3 build always asked
-/// for one edge anchored on the button, and the capture round showed
-/// it landing below the card, overlapping the next note and extending
-/// past the panel (Nov 28). Pure value math, unit-tested. Window
-/// coordinates are non-flipped: minY is the anchor's bottom edge.
-enum FormattingPopoverPlacement {
-    static func preferredEdge(anchorBottomY: CGFloat, anchorTopY: CGFloat,
-                              panelHeight: CGFloat, popoverHeight: CGFloat) -> NSRectEdge {
-        let roomBelow = anchorBottomY
-        let roomAbove = panelHeight - anchorTopY
-        // Below must be COMFORTABLE, not merely sufficient (v0.7.8):
-        // the popover's real footprint is its height + arrow + the
-        // panel's 36 pt bottom bar it must never cover. The Part 5
-        // re-test's bottom card left ~50 pt below; the old rule
-        // needed only height + 8, chose below, and the popover sat
-        // flush on the panel's bottom edge covering the note count
-        // (issue #19). Above only needs the popover itself to fit.
-        let comfortableBelow = popoverHeight + 48
-        if roomBelow >= comfortableBelow { return .minY }   // popover hangs below the card
-        if roomAbove >= popoverHeight + 8 { return .maxY }  // popover sits above the card
-        return roomBelow >= roomAbove ? .minY : .maxY
-    }
-}
+/// (The v0.7.4 Aa-popover placement helper lived here until v0.7.8:
+/// the popover it placed is gone — Variation 2's inline formatting
+/// strip, which lives inside the card and has no placement to get
+/// wrong, replaced it. See buildSubviews.)
 
 /// One note card in the stack. The card is the editor: it hosts a
 /// NoteTextView, an attachments area, and the per-note footer
@@ -124,6 +102,18 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     /// mechanics as the Add-item row.
     private let readMoreButton = NSButton(title: "Read more", target: nil, action: nil)
     private var readMoreHeightConstraint: NSLayoutConstraint!
+    /// Inline formatting strip (v0.7.8, Variation 2): Aa expands it
+    /// inside the card, between the Read-more row and the footer;
+    /// its height constraint collapses it to zero when closed.
+    private let formattingStrip = NSView()
+    private let stripRule = NSView()
+    private var formattingStripHeightConstraint: NSLayoutConstraint!
+    /// Internal setter scope so the behaviour tests can read it.
+    private(set) var isFormattingStripOpen = false
+    /// The one card whose strip is open, if any — opening a second
+    /// card's strip closes the first (the mockup's rule). Weak:
+    /// cards come and go with the list's diffed reloads.
+    private static weak var formattingStripOwner: NoteCardView?
     /// Session-only (never persisted, like folding): the user has
     /// expanded this oversize note past the cap.
     private var isOversizeExpanded = false
@@ -276,6 +266,67 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         addSubview(readMoreButton)
         readMoreHeightConstraint = readMoreButton.heightAnchor.constraint(equalToConstant: 0)
 
+        // Inline formatting strip (v0.7.8, Variation 2 — Femi's pick
+        // from the formatting mockups, Nov 30): tapping Aa expands
+        // this row INSIDE the card instead of opening a popover. A
+        // strip that lives in the card can never be misplaced — the
+        // popover it replaces opened below bottom cards, flush with
+        // the panel's edge, covering the note count (issue #19).
+        // Compact letter buttons mirror the floating selection
+        // toolbar's specs, with tooltips naming each action.
+        formattingStrip.translatesAutoresizingMaskIntoConstraints = false
+        formattingStrip.isHidden = true
+        addSubview(formattingStrip)
+        stripRule.wantsLayer = true
+        stripRule.layer?.backgroundColor = SNTheme.hairline.cgColor
+        stripRule.translatesAutoresizingMaskIntoConstraints = false
+        formattingStrip.addSubview(stripRule)
+        let stripStack = NSStackView()
+        stripStack.orientation = .horizontal
+        stripStack.spacing = 2
+        stripStack.translatesAutoresizingMaskIntoConstraints = false
+        formattingStrip.addSubview(stripStack)
+        let stripSpecs: [(String, String, Selector)] = [
+            ("B", "Bold", #selector(fmtBold)),
+            ("I", "Italic", #selector(fmtItalic)),
+            ("U", "Underline", #selector(fmtUnderline)),
+            ("S", "Strikethrough", #selector(fmtStrike)),
+            ("H", "Highlight", #selector(fmtHighlight)),
+            ("<>", "Inline code", #selector(fmtCode)),
+            ("Link", "Insert link", #selector(fmtLink)),
+            ("☑", "Make checklist item", #selector(fmtTask)),
+        ]
+        for (title, tip, action) in stripSpecs {
+            let button = NSButton(title: title, target: self, action: action)
+            button.bezelStyle = .inline
+            button.isBordered = false
+            button.toolTip = tip
+            button.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+            button.contentTintColor = SNTheme.primaryText
+            button.translatesAutoresizingMaskIntoConstraints = false
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 25).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 25).isActive = true
+            if tip == "Highlight" {
+                // The package's yellow chip, as on the floating
+                // selection toolbar (rubric §1.15).
+                button.wantsLayer = true
+                button.layer?.cornerRadius = 3
+                button.layer?.backgroundColor = NSColor(srgbRed: 0xFF/255, green: 0xD6/255, blue: 0x0A/255, alpha: 1).cgColor
+                button.contentTintColor = NSColor(srgbRed: 0x26/255, green: 0x26/255, blue: 0x2B/255, alpha: 1)
+            }
+            stripStack.addArrangedSubview(button)
+        }
+        NSLayoutConstraint.activate([
+            stripRule.topAnchor.constraint(equalTo: formattingStrip.topAnchor),
+            stripRule.leadingAnchor.constraint(equalTo: formattingStrip.leadingAnchor, constant: 13),
+            stripRule.trailingAnchor.constraint(equalTo: formattingStrip.trailingAnchor, constant: -13),
+            stripRule.heightAnchor.constraint(equalToConstant: 1),
+            stripStack.leadingAnchor.constraint(equalTo: formattingStrip.leadingAnchor, constant: 13),
+            stripStack.trailingAnchor.constraint(lessThanOrEqualTo: formattingStrip.trailingAnchor, constant: -13),
+            stripStack.centerYAnchor.constraint(equalTo: formattingStrip.centerYAnchor, constant: 1),
+        ])
+        formattingStripHeightConstraint = formattingStrip.heightAnchor.constraint(equalToConstant: 0)
+
         // Hover × for task lines (v0.7.2): frame-positioned over the
         // text area's right edge; updateTaskDeleteButton() places it.
         taskDeleteButton.target = self
@@ -300,10 +351,10 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         footerView.addSubview(footerRule)
 
         textHeightConstraint = textScroll.heightAnchor.constraint(equalToConstant: 60)
-        // The footer hangs below the (collapsible) Add-item row;
-        // updateAddItemVisibility adjusts this constant so a hidden
-        // row leaves the footer's spacing exactly as it was before.
-        footerTopConstraint = footerView.topAnchor.constraint(equalTo: readMoreButton.bottomAnchor, constant: 0)
+        // The footer hangs below the (collapsible) formatting strip;
+        // updateFooterTopSpacing adjusts this constant so hidden
+        // rows leave the footer's spacing exactly as it was before.
+        footerTopConstraint = footerView.topAnchor.constraint(equalTo: formattingStrip.bottomAnchor, constant: 0)
         // Card padding per the rendered package (audit 1.6): 11 top /
         // 13 sides / 7 bottom. The text view's own 6 pt inset counts
         // toward the top and sides: 5 + 6 = 11, 7 + 6 = 13.
@@ -343,6 +394,11 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
             readMoreButton.topAnchor.constraint(equalTo: addItemButton.bottomAnchor, constant: 2),
             readMoreButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 13),
             readMoreHeightConstraint,
+
+            formattingStrip.topAnchor.constraint(equalTo: readMoreButton.bottomAnchor, constant: 2),
+            formattingStrip.leadingAnchor.constraint(equalTo: leadingAnchor),
+            formattingStrip.trailingAnchor.constraint(equalTo: trailingAnchor),
+            formattingStripHeightConstraint,
 
             footerTopConstraint,
             footerView.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -394,6 +450,7 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         bakeWithOwnAppearance {
             applyCardSurface()
             footerRule.layer?.backgroundColor = SNTheme.hairline.cgColor
+            stripRule.layer?.backgroundColor = SNTheme.hairline.cgColor
             if let note = lastConfiguredNote {
                 applyColour(note)
             }
@@ -455,7 +512,7 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
 
         // The "Aa" button is the package's serif letters (Georgia, 700,
         // 11 pt), not the SF Symbol (audit 4.9).
-        let aaButton = HoverFooterButton(title: "Aa", target: self, action: #selector(showFormattingPopover(_:)))
+        let aaButton = HoverFooterButton(title: "Aa", target: self, action: #selector(toggleFormattingStrip))
         aaButton.bezelStyle = .inline
         aaButton.isBordered = false
         aaButton.toolTip = "Formatting"
@@ -566,6 +623,7 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     }
 
     private func applyFold(_ folded: Bool, note: SNNote) {
+        if folded { closeFormattingStrip() }
         textScroll.isHidden = folded
         attachmentsStack.isHidden = folded
         foldedLabel.isHidden = !folded
@@ -656,6 +714,9 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     func textDidEndEditing(_ notification: Notification) {
         isEditing = false
         applyFocusAppearance()
+        // Clicking away collapses the formatting strip (the
+        // mockup's rule for Variation 2).
+        closeFormattingStrip()
         // Re-apply the Read-more cap now that editing has ended
         // (unless the user expanded the note manually).
         updateTextHeight()
@@ -734,9 +795,10 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     }
 
     /// The footer sits 2 pt below whichever optional row (Add item,
-    /// Read more) is lowest and visible, and flush when both are gone.
+    /// Read more, the formatting strip) is lowest and visible, and
+    /// flush when all are gone.
     private func updateFooterTopSpacing() {
-        let anyRowVisible = !addItemButton.isHidden || !readMoreButton.isHidden
+        let anyRowVisible = !addItemButton.isHidden || !readMoreButton.isHidden || isFormattingStripOpen
         footerTopConstraint?.constant = anyRowVisible ? 2 : 0
     }
 
@@ -999,52 +1061,39 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
 
     // MARK: Footer actions
 
-    @objc private func showFormattingPopover(_ sender: NSButton) {
+    /// Aa: expand or collapse the inline formatting strip
+    /// (v0.7.8, Variation 2). Opening it closes any other card's
+    /// strip; tapping Aa again, folding the card, or clicking away
+    /// (editing ends) collapses it. Internal rather than private
+    /// so the behaviour tests can drive it.
+    @objc func toggleFormattingStrip() {
         guard !isTrashMode else { return }
         onBecomeActive?(self)
-        let popover = NSPopover()
-        popover.behavior = .transient
-        let controller = NSViewController()
-        let stack = NSStackView()
-        stack.orientation = .horizontal
-        stack.spacing = 4
-        stack.edgeInsets = NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
-        let specs: [(String, Selector)] = [
-            ("Bold", #selector(fmtBold)),
-            ("Italic", #selector(fmtItalic)),
-            ("Underline", #selector(fmtUnderline)),
-            ("Highlight", #selector(fmtHighlight)),
-            ("Strike", #selector(fmtStrike)),
-            ("Code", #selector(fmtCode)),
-            ("Link", #selector(fmtLink)),
-            ("☑ Task", #selector(fmtTask)),
-        ]
-        for (title, action) in specs {
-            let button = NSButton(title: title, target: self, action: action)
-            button.bezelStyle = .rounded
-            button.font = NSFont.systemFont(ofSize: 12)
-            stack.addArrangedSubview(button)
+        if isFormattingStripOpen {
+            closeFormattingStrip()
+            return
         }
-        controller.view = stack
-        popover.contentViewController = controller
-        // Width grew 340 → 420 in v0.5.0 to fit the Underline button
-        // (Nov 26 audit 8.1) alongside the existing seven.
-        popover.contentSize = NSSize(width: 420, height: 40)
-        PanelController.shared.beginChildInteraction()
-        // Anchor to the CARD, on the side with room (v0.7.4 — see
-        // FormattingPopoverPlacement): anchored to the button, the
-        // popover centred on a left-edge button and spilled past the
-        // panel; forced to one edge, it overlapped the next card.
-        let cardInWindow = convert(bounds, to: nil)
-        let panelHeight = window?.frame.height ?? cardInWindow.maxY
-        let edge = FormattingPopoverPlacement.preferredEdge(
-            anchorBottomY: cardInWindow.minY, anchorTopY: cardInWindow.maxY,
-            panelHeight: panelHeight, popoverHeight: 40)
-        popover.show(relativeTo: bounds, of: self, preferredEdge: edge)
-        // The popover is transient; clear the auto-hide suspension when it closes.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-            if !popover.isShown { PanelController.shared.endChildInteraction() }
+        if let owner = NoteCardView.formattingStripOwner, owner !== self {
+            owner.closeFormattingStrip()
         }
+        isFormattingStripOpen = true
+        NoteCardView.formattingStripOwner = self
+        formattingStrip.isHidden = false
+        formattingStripHeightConstraint.constant = 34
+        updateFooterTopSpacing()
+        layoutSubtreeIfNeeded()
+    }
+
+    func closeFormattingStrip() {
+        guard isFormattingStripOpen else { return }
+        isFormattingStripOpen = false
+        if NoteCardView.formattingStripOwner === self {
+            NoteCardView.formattingStripOwner = nil
+        }
+        formattingStrip.isHidden = true
+        formattingStripHeightConstraint.constant = 0
+        updateFooterTopSpacing()
+        layoutSubtreeIfNeeded()
     }
 
     @objc private func fmtBold() { EditorActions.bold(textView); afterFormat() }
@@ -1060,6 +1109,10 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         store.updateNoteBody(id: noteID, body: textView.string)
         textView.refreshRendering()
         updateTextHeight()
+        // The strip's buttons take the click; hand the keyboard
+        // straight back to the editor so the flow is select → Aa →
+        // Bold → keep typing.
+        window?.makeFirstResponder(textView)
     }
 
     @objc private func togglePin() {
