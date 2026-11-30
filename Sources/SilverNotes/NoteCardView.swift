@@ -261,6 +261,14 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         readMoreButton.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
         readMoreButton.contentTintColor = SNTheme.accent
         readMoreButton.alignment = .left
+        // Prominence, strengthened (v0.7.8, issue #20, Femi's call):
+        // the accent-semibold text (v0.7.4) becomes an accent-tinted
+        // chip with a chevron in the title (set in
+        // updateReadMoreVisibility). The layer colour is re-baked in
+        // refreshAppearanceSurfaces like the card's other surfaces.
+        readMoreButton.wantsLayer = true
+        readMoreButton.layer?.cornerRadius = 6
+        readMoreButton.layer?.backgroundColor = SNTheme.accentTint.cgColor
         readMoreButton.translatesAutoresizingMaskIntoConstraints = false
         readMoreButton.isHidden = true
         addSubview(readMoreButton)
@@ -451,6 +459,7 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
             applyCardSurface()
             footerRule.layer?.backgroundColor = SNTheme.hairline.cgColor
             stripRule.layer?.backgroundColor = SNTheme.hairline.cgColor
+            readMoreButton.layer?.backgroundColor = SNTheme.accentTint.cgColor
             if let note = lastConfiguredNote {
                 applyColour(note)
             }
@@ -787,9 +796,9 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
             && note?.isFolded == false
             && fullTextHeight > NoteTextCap.maxVisibleHeight
         readMoreButton.isHidden = !visible
-        readMoreHeightConstraint?.constant = visible ? 16 : 0
+        readMoreHeightConstraint?.constant = visible ? 20 : 0
         if visible {
-            readMoreButton.title = isOversizeExpanded ? "Show less" : "Read more"
+            readMoreButton.title = isOversizeExpanded ? "Show less ⌃" : "Read more ⌄"
         }
         updateFooterTopSpacing()
     }
