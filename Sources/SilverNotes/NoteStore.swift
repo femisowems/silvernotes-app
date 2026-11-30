@@ -30,6 +30,18 @@ final class NoteStore {
     /// mid-typing would destroy the editor state.
     var onStructuralChange: (() -> Void)?
 
+    /// The most recent save failure, cleared by the next successful
+    /// save (v0.7.7). Before this, save() swallowed encode/write
+    /// errors entirely: a disk-full or permissions failure silently
+    /// diverged the in-memory store from store.json, and the user
+    /// learned about it only as "my notes reverted."
+    private(set) var lastSaveError: Error?
+
+    /// Called when a save fails (see lastSaveError). No UI consumes
+    /// this yet — it exists so the failure is observable (and a
+    /// future surface can hook in) instead of silent.
+    var onSaveError: ((Error) -> Void)?
+
     // MARK: Locations
 
     let rootDirectory: URL
@@ -96,11 +108,38 @@ final class NoteStore {
     }
 
     /// Atomic write of the whole document. Small data, called on a debounce
-    /// for typing and immediately for structural changes.
+    /// for typing and immediately for structural changes. Failures are
+    /// recorded (lastSaveError), reported (onSaveError), and logged —
+    /// never swallowed (v0.7.7).
     func save() {
-        guard let raw = try? JSONEncoder.storeEncoder.encode(data) else { return }
-        try? raw.write(to: storeFileURL, options: [.atomic])
+        do {
+            let raw = try JSONEncoder.storeEncoder.encode(data)
+            try raw.write(to: storeFileURL, options: [.atomic])
+        } catch {
+            lastSaveError = error
+            logSaveFailure(error)
+            onSaveError?(error)
+            return
+        }
+        lastSaveError = nil
         makeBackupIfDue()
+    }
+
+    /// Appends one line per failure to save-errors.log in the store
+    /// directory — the same spirit as App.swift's last-exception.log,
+    /// but append-only: save failures can repeat, and the history is
+    /// the diagnostic. Best-effort throughout: failing to log a
+    /// failure must never itself throw.
+    private func logSaveFailure(_ error: Error) {
+        let line = "\(ISO8601DateFormatter().string(from: Date())) save failed: \(error.localizedDescription)\n"
+        let logURL = rootDirectory.appendingPathComponent("save-errors.log")
+        if let handle = try? FileHandle(forWritingTo: logURL) {
+            handle.seekToEndOfFile()
+            handle.write(Data(line.utf8))
+            handle.closeFile()
+        } else {
+            try? line.write(to: logURL, atomically: true, encoding: .utf8)
+        }
     }
 
     /// Debounced save used by the editor while typing.
@@ -604,7 +643,7 @@ final class NoteStore {
         - Drag any file onto a note to keep a copy inside it
         - Double-click a note's bottom strip to fold it down to one line
 
-        Everything is stored on this Mac, in your Application Support folder. No account, no server, nothing leaves the machine.
+        Everything is stored on this Mac, in your Application Support folder. No account, no server — the only time SilverNotes goes online is to check GitHub for app updates.
         """
         let welcomeNote = createNote(in: notes.id, body: welcome)
         _ = welcomeNote

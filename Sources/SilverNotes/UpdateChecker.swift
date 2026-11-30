@@ -136,14 +136,18 @@ final class UpdateChecker {
                 let zipURL = workDir.appendingPathComponent("update.zip")
                 try fileManager.moveItem(at: tempURL, to: zipURL)
 
-                // Verify before trusting anything inside the zip, when
-                // the release published a digest.
-                if let expected = update.digest {
-                    guard let actual = self.sha256Hex(of: zipURL),
-                          actual.lowercased() == expected.lowercased() else {
-                        fail("The download didn't verify — nothing was installed.")
-                        return
-                    }
+                // Verify before trusting anything inside the zip.
+                // The digest is MANDATORY (v0.7.7 hardening): before
+                // this, a release that published no digest installed
+                // with no verification at all, which made the whole
+                // trust chain optional. A missing digest now refuses.
+                switch UpdateDigestGate.decision(publishedDigest: update.digest,
+                                                 computedDigest: self.sha256Hex(of: zipURL)) {
+                case .verified:
+                    break
+                case .refused(let reason):
+                    fail(reason)
+                    return
                 }
 
                 let extractDir = workDir.appendingPathComponent("extracted", isDirectory: true)
@@ -160,7 +164,17 @@ final class UpdateChecker {
                     return
                 }
 
-                try self.launchSwapScript(newAppPath: newApp.path, bundlePath: bundlePath, workDir: workDir)
+                // Identity check (v0.7.7 hardening): the extracted
+                // bundle must BE SilverNotes, at exactly the version
+                // the release offered, before anything is swapped.
+                // Existence alone used to be the only bar.
+                guard self.extractedBundleMatches(newApp, version: update.version) else {
+                    fail("The update wasn't the expected app — nothing was installed.")
+                    return
+                }
+
+                try self.launchSwapScript(newAppPath: newApp.path, bundlePath: bundlePath,
+                                          workDir: workDir, expectedVersion: update.version)
             } catch {
                 fail("The update couldn't be installed — nothing was changed.")
                 return
@@ -178,12 +192,63 @@ final class UpdateChecker {
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// The bundle the swap script leaves behind when it installs an
+    /// update: the previous app at "<SilverNotes.app>.backup", plus a
+    /// "<...>.backup.pending" marker naming the version it installed.
+    private var updateBackupPath: String { Bundle.main.bundlePath + ".backup" }
+    private var updateMarkerPath: String { updateBackupPath + ".pending" }
+
+    /// True when the extracted bundle is SilverNotes (the bundle ID
+    /// build-app.sh stamps) at exactly `version`.
+    private func extractedBundleMatches(_ appURL: URL, version: String) -> Bool {
+        guard let bundle = Bundle(url: appURL),
+              bundle.bundleIdentifier == "io.starterdev.silvernotes",
+              let shortVersion = bundle.infoDictionary?["CFBundleShortVersionString"] as? String else {
+            return false
+        }
+        return shortVersion == version
+    }
+
+    /// Post-update confirmation (v0.7.7 hardening), called once at
+    /// launch. The swap script no longer deletes the backup the
+    /// moment the new bundle lands — a bundle that lands but won't
+    /// run used to leave nothing to roll back to. Instead:
+    /// - Marker present and naming the RUNNING version: the update
+    ///   has now launched successfully once — delete backup + marker.
+    /// - Backup present with NO marker: residue of an interrupted
+    ///   pre-v0.7.7 swap (those scripts wrote no marker) — delete it
+    ///   so it cannot accumulate.
+    /// - Marker naming a DIFFERENT version: the installed update
+    ///   never confirmed (its build may not have survived launch).
+    ///   Leave both in place; the next update's swap script clears
+    ///   them before its own swap.
+    func confirmLaunchedUpdateIfNeeded() {
+        let fm = FileManager.default
+        let markerExists = fm.fileExists(atPath: updateMarkerPath)
+        let backupExists = fm.fileExists(atPath: updateBackupPath)
+        guard markerExists || backupExists else { return }
+        if markerExists,
+           let expected = try? String(contentsOfFile: updateMarkerPath, encoding: .utf8),
+           expected.trimmingCharacters(in: .whitespacesAndNewlines) != currentVersion {
+            return
+        }
+        try? fm.removeItem(atPath: updateBackupPath)
+        try? fm.removeItem(atPath: updateMarkerPath)
+    }
+
     /// Writes the swap script into the work dir and starts it detached.
     /// The script outlives the app: it waits for our PID to exit, moves
     /// the current bundle aside as a backup, moves the new bundle in,
     /// and restores the backup if the new bundle doesn't land — then
     /// relaunches either way, so a failed swap still leaves a working app.
-    private func launchSwapScript(newAppPath: String, bundlePath: String, workDir: URL) throws {
+    /// On a successful swap the backup is RETAINED (v0.7.7 hardening),
+    /// alongside a marker naming the version just installed; the new
+    /// build deletes both once it has launched successfully
+    /// (confirmLaunchedUpdateIfNeeded). Before this, the backup was
+    /// deleted the moment the move succeeded, so rollback covered a
+    /// failed move but not a bundle that landed and wouldn't run.
+    private func launchSwapScript(newAppPath: String, bundlePath: String, workDir: URL,
+                                  expectedVersion: String) throws {
         func quoted(_ path: String) -> String {
             "\"" + path.replacingOccurrences(of: "\\", with: "\\\\")
                 .replacingOccurrences(of: "\"", with: "\\\"") + "\""
@@ -193,6 +258,7 @@ final class UpdateChecker {
         APP_PATH=\(quoted(bundlePath))
         NEW_APP=\(quoted(newAppPath))
         BACKUP="$APP_PATH.backup"
+        MARKER="$APP_PATH.backup.pending"
         APP_PID=\(ProcessInfo.processInfo.processIdentifier)
 
         n=0
@@ -203,8 +269,9 @@ final class UpdateChecker {
         done
 
         rm -rf "$BACKUP"
+        rm -f "$MARKER"
         if mv "$APP_PATH" "$BACKUP" && mv "$NEW_APP" "$APP_PATH" && [ -d "$APP_PATH" ]; then
-          rm -rf "$BACKUP"
+          printf '%s' \(quoted(expectedVersion)) > "$MARKER"
         elif [ ! -d "$APP_PATH" ] && [ -d "$BACKUP" ]; then
           mv "$BACKUP" "$APP_PATH"
         fi
@@ -218,5 +285,32 @@ final class UpdateChecker {
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = [scriptURL.path]
         try process.run()
+    }
+}
+
+// MARK: - Digest gate (pure)
+
+/// The install decision for a downloaded update zip (v0.7.7
+/// hardening). Pure, so the rule is testable without a network or a
+/// real download. The digest is mandatory: a release that published
+/// none is refused, never installed unverified — before v0.7.7 the
+/// no-digest path skipped verification entirely.
+enum UpdateDigestGate {
+
+    enum Decision: Equatable {
+        case verified
+        /// User-facing reason; nothing was installed.
+        case refused(String)
+    }
+
+    static func decision(publishedDigest: String?, computedDigest: String?) -> Decision {
+        guard let published = publishedDigest, !published.isEmpty else {
+            return .refused("The update has no verification digest — nothing was installed.")
+        }
+        guard let computed = computedDigest,
+              computed.lowercased() == published.lowercased() else {
+            return .refused("The download didn't verify — nothing was installed.")
+        }
+        return .verified
     }
 }

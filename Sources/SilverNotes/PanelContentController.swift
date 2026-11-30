@@ -41,12 +41,12 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
     private var headerHeightConstraint: NSLayoutConstraint!
     private var titleTopConstraint: NSLayoutConstraint!
     private var backButtonWidthConstraint: NSLayoutConstraint!
-    /// The title's two possible leading anchors (v0.6.0, rubric §1.4):
-    /// after the back chevron when it shows, at the pill's own 12 pt
-    /// inset when it doesn't. Exactly one is active at a time;
-    /// updateHeader toggles them with the chevron's width.
+    /// The title's leading anchor: always after the back chevron's
+    /// slot, which is reserved even when the chevron is hidden, so
+    /// the title never jumps sideways (v0.7.5). (A second anchor to
+    /// the toolbar's own inset existed until v0.7.7 but was never
+    /// activated — updateHeader always chose this one.)
     private var titleToBackConstraint: NSLayoutConstraint!
-    private var titleToPillConstraint: NSLayoutConstraint!
     /// The panel's 1 pt screen-facing edge line (rubric §1.2). Pinned
     /// to the leading edge when the panel docks right (the mockup's
     /// side), the trailing edge when it docks left; updateRoundedCorner
@@ -65,8 +65,11 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
     private var newButtonChevronWidthConstraint: NSLayoutConstraint!
     /// Every button passed to stylePillButton, so an appearance
     /// change can re-bake their layer backgrounds (see
-    /// refreshChromeSurfaces).
-    private var pillButtons: [NSButton] = []
+    /// refreshChromeSurfaces). Typed [PillButton] (v0.7.7): every
+    /// styled button IS a PillButton, so the old non-PillButton
+    /// fallback branches (and the pillButtonBackground token they
+    /// painted) were unreachable and are gone.
+    private var pillButtons: [PillButton] = []
     private let scrollView = NSScrollView()
     private let stackView = NSStackView()
     private let captureBar = NSView()
@@ -169,11 +172,7 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
             pillView.layer?.backgroundColor = NSColor.clear.cgColor
             headerRule.layer?.backgroundColor = SNTheme.hairline.cgColor
             for button in pillButtons {
-                if let pill = button as? PillButton {
-                    pill.refreshFill()
-                } else {
-                    button.layer?.backgroundColor = SNTheme.pillButtonBackground.cgColor
-                }
+                button.refreshFill()
             }
             railBorder.layer?.backgroundColor = SNTheme.hairline.cgColor
             bottomRule.layer?.backgroundColor = SNTheme.panelBottomBorder.cgColor
@@ -209,18 +208,13 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
 
     /// Toolbar icon-button treatment (v0.7.6: a bare glyph at rest;
     /// the wash appears on hover as a rounded rect).
-    private func stylePillButton(_ button: NSButton) {
+    private func stylePillButton(_ button: PillButton) {
         button.bezelStyle = .inline
         button.isBordered = false
         button.wantsLayer = true
         button.layer?.cornerRadius = 6
         button.translatesAutoresizingMaskIntoConstraints = false
-        if let pill = button as? PillButton {
-            pill.refreshFill()
-        } else {
-            button.layer?.backgroundColor = SNTheme.pillButtonBackground.cgColor
-            button.contentTintColor = SNTheme.primaryText
-        }
+        button.refreshFill()
         pillButtons.append(button)
     }
 
@@ -474,7 +468,6 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         headerHeightConstraint = headerView.heightAnchor.constraint(equalToConstant: 54)
         backButtonWidthConstraint = backButton.widthAnchor.constraint(equalToConstant: 28)
         titleToBackConstraint = titleLabel.leadingAnchor.constraint(equalTo: backButton.trailingAnchor, constant: 8)
-        titleToPillConstraint = titleLabel.leadingAnchor.constraint(equalTo: pillView.leadingAnchor, constant: 12)
         titleTopConstraint = titleLabel.topAnchor.constraint(equalTo: pillView.topAnchor, constant: 8)
         newButtonChevronWidthConstraint = newButtonChevron.widthAnchor.constraint(equalToConstant: 0)
         NSLayoutConstraint.activate([
@@ -632,7 +625,6 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
     private func updateHeader(backVisible: Bool) {
         let showBack = backVisible && !isWide
         backButton.isHidden = !showBack
-        titleToPillConstraint?.isActive = false
         titleToBackConstraint?.isActive = true
         let subline = HeaderSubline.subline(for: presentation)
         currentSubline = subline

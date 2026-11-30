@@ -251,8 +251,12 @@ final class SettingsController: NSObject, NSWindowDelegate {
         _ = paneLabel("Dock panel to (remembered per display):", in: pane, y: 272)
         let sideControl = NSSegmentedControl(labels: ["Left", "Right"], trackingMode: .selectOne,
                                              target: self, action: #selector(sideChanged(_:)))
-        let mainScreen = NSScreen.main ?? NSScreen.screens[0]
-        sideControl.selectedSegment = Preferences.effectivePanelSide(for: mainScreen) == .right ? 1 : 0
+        // No display at all (headless transition) falls back to the
+        // global preference — this chain used to end in screens[0],
+        // which traps on an empty screens array (v0.7.7).
+        let currentSide = (NSScreen.main ?? NSScreen.screens.first)
+            .map { Preferences.effectivePanelSide(for: $0) } ?? Preferences.panelSide
+        sideControl.selectedSegment = currentSide == .right ? 1 : 0
         sideControl.frame = NSRect(x: 14, y: 244, width: 160, height: 24)
         pane.addSubview(sideControl)
 
@@ -282,7 +286,11 @@ final class SettingsController: NSObject, NSWindowDelegate {
         updateStatusLabel.frame = NSRect(x: 190, y: 105, width: 180, height: 18)
         pane.addSubview(updateStatusLabel)
 
-        let version = NSTextField(labelWithString: "SilverNotes v0.7.6")
+        // Read from the bundle (v0.7.7): this label used to hard-code
+        // a second copy of the version string that had to be bumped
+        // in lockstep with build-app.sh on every release.
+        let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
+        let version = NSTextField(labelWithString: "SilverNotes v\(appVersion)")
         version.font = NSFont.systemFont(ofSize: 11)
         version.textColor = SNTheme.secondaryText
         version.frame = NSRect(x: 14, y: 16, width: 336, height: 16)
@@ -430,8 +438,15 @@ final class SettingsController: NSObject, NSWindowDelegate {
         // Per-display memory (audit 6.13): the segmented control sets
         // the side for the display the panel lives on (the main
         // display here); other displays keep their remembered side.
-        let screen = NSScreen.main ?? NSScreen.screens[0]
-        Preferences.setPanelSide(side, for: screen)
+        if let screen = NSScreen.main ?? NSScreen.screens.first {
+            Preferences.setPanelSide(side, for: screen)
+        } else {
+            // No display to key the per-display memory to (headless
+            // transition): set the global fallback side instead.
+            // This chain used to end in screens[0], which traps on
+            // an empty screens array (v0.7.7).
+            Preferences.panelSide = side
+        }
         PanelController.shared.sideDidChange()
     }
 
