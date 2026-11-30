@@ -360,4 +360,93 @@ final class NoteStoreTests: XCTestCase {
         XCTAssertEqual(reloaded.trashedNotes.count, expectedTrash)
         XCTAssertTrue(reloaded.hasUserCreatedNote)
     }
+
+    // MARK: Corruption recovery (v0.7.7 — the data-catastrophe path
+    // had no coverage before this round)
+
+    /// A store.json that no longer decodes must be quarantined (never
+    /// deleted) and the newest backup restored in its place.
+    func testCorruptStoreIsQuarantinedAndNewestBackupRestored() throws {
+        store.load()
+        // A backup carrying distinctive content, named with a
+        // far-future epoch so it sorts newest: backup file names
+        // embed the epoch second and restore tries them
+        // newest-first.
+        let folder = SNFolder(name: "FromBackup")
+        let note = SNNote(folderID: folder.id, body: "recovered from backup")
+        let backupData = StoreData(schemaVersion: StoreData.currentSchemaVersion,
+                                   folders: [folder], notes: [note], userCreatedNote: true)
+        let backupURL = store.backupsDirectory.appendingPathComponent("store-backup-9999999999.json")
+        try JSONEncoder.storeEncoder.encode(backupData).write(to: backupURL)
+
+        try Data("this is not json".utf8).write(to: store.storeFileURL)
+
+        let reloaded = NoteStore(baseDirectory: baseDirectory)
+        reloaded.load()
+
+        XCTAssertEqual(reloaded.folders.map(\.name), ["FromBackup"],
+                       "the newest backup's folders must be restored")
+        XCTAssertEqual(reloaded.allNotes.map(\.body), ["recovered from backup"],
+                       "the newest backup's notes must be restored")
+        let rootContents = try FileManager.default.contentsOfDirectory(atPath: store.rootDirectory.path)
+        XCTAssertTrue(rootContents.contains { $0.hasPrefix("store-corrupt-") },
+                      "the corrupt store must be quarantined, not deleted")
+        let onDisk = try JSONDecoder.storeDecoder.decode(StoreData.self, from: Data(contentsOf: store.storeFileURL))
+        XCTAssertEqual(onDisk.folders.map(\.name), ["FromBackup"],
+                       "the restored content must be written back as the live store")
+    }
+
+    /// With no usable backup, a corrupt store falls back to the seed
+    /// content rather than an empty store — and is still quarantined.
+    func testCorruptStoreWithoutBackupReseeds() throws {
+        store.load()
+        let backups = try FileManager.default.contentsOfDirectory(at: store.backupsDirectory,
+                                                                  includingPropertiesForKeys: nil)
+        for file in backups { try FileManager.default.removeItem(at: file) }
+        try Data("garbage".utf8).write(to: store.storeFileURL)
+
+        let reloaded = NoteStore(baseDirectory: baseDirectory)
+        reloaded.load()
+
+        XCTAssertEqual(Set(reloaded.folders.map(\.name)), ["Notes", "Projects", "Personal"],
+                       "with no backup to restore, a corrupt store falls back to seed content")
+        XCTAssertFalse(reloaded.allNotes.isEmpty)
+        let rootContents = try FileManager.default.contentsOfDirectory(atPath: store.rootDirectory.path)
+        XCTAssertTrue(rootContents.contains { $0.hasPrefix("store-corrupt-") },
+                      "the corrupt store must be quarantined, not deleted")
+    }
+
+    // MARK: Search
+
+    func testSearchRanksTitleMatchesBeforeBodyMatches() {
+        let a = store.createFolder(name: "A")
+        let bodyHit = store.createNote(in: a.id, body: "Weekly notes\nthe alpha draft lives here")
+        let titleHit = store.createNote(in: a.id, body: "Alpha plan\nfirst steps")
+        _ = store.createNote(in: a.id, body: "Unrelated\nnothing to find")
+
+        XCTAssertEqual(store.search("alpha").map(\.id), [titleHit.id, bodyHit.id],
+                       "title matches must rank ahead of body-only matches")
+    }
+
+    func testSearchIsCaseInsensitiveAndTrimsQuery() {
+        let a = store.createFolder(name: "A")
+        let note = store.createNote(in: a.id, body: "Shopping List\neggs")
+        XCTAssertEqual(store.search("SHOPPING").map(\.id), [note.id])
+        XCTAssertEqual(store.search("  shopping  ").map(\.id), [note.id])
+    }
+
+    func testSearchEmptyQueryReturnsNothing() {
+        let a = store.createFolder(name: "A")
+        _ = store.createNote(in: a.id, body: "anything")
+        XCTAssertTrue(store.search("").isEmpty)
+        XCTAssertTrue(store.search("   ").isEmpty)
+    }
+
+    func testSearchExcludesTrashedNotes() {
+        let a = store.createFolder(name: "A")
+        let note = store.createNote(in: a.id, body: "alpha in trash")
+        store.moveToTrash(id: note.id)
+        XCTAssertTrue(store.search("alpha").isEmpty,
+                      "trashed notes must not surface in search")
+    }
 }

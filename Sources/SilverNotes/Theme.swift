@@ -78,13 +78,6 @@ enum SNTheme {
                 dark: NSColor(calibratedWhite: 1, alpha: 0.10))
     }
 
-    /// The header pill's 1 pt border (rubric §1.4): rgba(60,60,70,0.10)
-    /// light, rgba(255,255,255,0.09) dark — distinct from cardBorder.
-    static var headerPillBorder: NSColor {
-        dynamic(light: NSColor(srgbRed: 60/255, green: 60/255, blue: 70/255, alpha: 0.10),
-                dark: NSColor(calibratedWhite: 1, alpha: 0.09))
-    }
-
     /// The panel's screen-facing edge line (rubric §1.2):
     /// rgba(60,60,70,0.18) light, rgba(255,255,255,0.12) dark.
     static var panelEdgeBorder: NSColor {
@@ -136,27 +129,6 @@ enum SNTheme {
     static var settingsSidebarBorder: NSColor {
         dynamic(light: hex(0xDDDDE3),
                 dark: NSColor(calibratedWhite: 1, alpha: 0.10))
-    }
-
-    /// The floating header pill's surface.
-    static var headerPillBackground: NSColor {
-        dynamic(light: hex(0xFFFFFF, alpha: 0.85),
-                dark: hex(0x3A3A40, alpha: 0.90))
-    }
-
-    /// Circular icon buttons inside the header pill. The design package
-    /// gives the wash as rgba(120,120,135,0.14) with no dark override
-    /// (audit 2.24); v0.7.5 deepens it to 0.22 — at 0.14 the buttons
-    /// read as bare glyphs, not controls (Femi's UX pass).
-    static var pillButtonBackground: NSColor {
-        dynamic(light: NSColor(calibratedRed: 0.47, green: 0.47, blue: 0.53, alpha: 0.22),
-                dark: NSColor(calibratedRed: 0.47, green: 0.47, blue: 0.53, alpha: 0.22))
-    }
-
-    /// Hover wash for the header pill buttons (v0.7.5).
-    static var pillButtonHoverBackground: NSColor {
-        dynamic(light: NSColor(calibratedRed: 0.47, green: 0.47, blue: 0.53, alpha: 0.34),
-                dark: NSColor(calibratedRed: 0.47, green: 0.47, blue: 0.53, alpha: 0.34))
     }
 
     /// Hover wash for footer buttons. The package gives one wash for

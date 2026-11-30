@@ -53,6 +53,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LaunchSplash.shared.arm()
         buildMainMenu()
         buildStatusItem()
+        // Post-update confirmation (v0.7.7): reaching this point
+        // means the running build launched — if the last self-update
+        // left a retained backup + marker, clear them now. A build
+        // that crashes before this point leaves the backup in place.
+        UpdateChecker.shared.confirmLaunchedUpdateIfNeeded()
         print("SilverNotes: launched (status item + sliver ready)")
         // One silent update check shortly after launch: it only records
         // whether a newer release exists, so the status menu can say so.
