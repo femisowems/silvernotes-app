@@ -146,11 +146,15 @@ final class PanelController: NSObject {
     // the Dock hidden or on a side edge the two bottoms coincide.
     // The side is remembered per display (audit 6.13).)
 
-    private func targetScreen() -> NSScreen {
+    /// Nil only when there is no display at all (a headless
+    /// transition). This chain used to end in NSScreen.screens[0],
+    /// which traps on an empty screens array — a crash inside the
+    /// fallback meant to prevent one (v0.7.7).
+    private func targetScreen() -> NSScreen? {
         let mouse = NSEvent.mouseLocation
         return NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }
             ?? NSScreen.main
-            ?? NSScreen.screens[0]
+            ?? NSScreen.screens.first
     }
 
     private func panelFrame(on screen: NSScreen, visible: Bool) -> NSRect {
@@ -219,7 +223,10 @@ final class PanelController: NSObject {
         showSource = source
         print("SilverNotes: show() — panel sliding in")
         previousApp = NSWorkspace.shared.frontmostApplication
-        let screen = targetScreen()
+        // No display at all (headless transition): nothing to show
+        // on. Bail before any visible state flips; the next trigger
+        // (hotkey, sliver, hot side) retries naturally.
+        guard let screen = targetScreen() else { return }
         let target = panelFrame(on: screen, visible: true)
         contentController.updateRoundedCorner(for: Preferences.panelSide)
         // Re-bake every layer surface in the panel before it slides
@@ -328,7 +335,16 @@ final class PanelController: NSObject {
     /// current screen.
     func sideDidChange() {
         ensureSetUp()
-        let screen = panel.screen ?? NSScreen.main ?? NSScreen.screens[0]
+        guard let screen = panel.screen ?? NSScreen.main ?? NSScreen.screens.first else {
+            // No display at all (headless transition): refresh the
+            // cached side from the global preference and skip the
+            // geometry — there is nothing to position against. This
+            // chain used to end in NSScreen.screens[0], which traps
+            // on an empty screens array (v0.7.7).
+            panelSideCached = Preferences.panelSide
+            contentController.updateRoundedCorner(for: panelSideCached)
+            return
+        }
         panelSideCached = Preferences.effectivePanelSide(for: screen)
         positionSliver()
         contentController.updateRoundedCorner(for: panelSideCached)
