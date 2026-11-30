@@ -54,15 +54,18 @@ enum NoteKind: CaseIterable {
         }
     }
 
-    /// The body a note of this kind starts with. The checklist seed is
-    /// three empty tasks; the trailing space after the last "- [ ]"
-    /// matches the first two lines so the seed parses as three tasks
-    /// and the editor opens ready to type the first one. The bulleted
-    /// seed mirrors it with three empty bullets. The daily seed is
-    /// computed at access time so its heading always names today.
+    /// The body a note of this kind starts with. The checklist seed
+    /// is ONE empty task (v0.7.8): Enter on a task line adds the next
+    /// one, so the natural create → type → Enter → type flow yields
+    /// exactly the tasks the user typed — the old three-line seed
+    /// left two phantom empties behind and the count read "0 of 4
+    /// done" for two typed tasks (Part 5 re-test, Nov 30). The
+    /// bulleted seed mirrors it with three empty bullets. The daily
+    /// seed is computed at access time so its heading always names
+    /// today.
     var seedBody: String {
         switch self {
-        case .checklist: return "- [ ] \n- [ ] \n- [ ] "
+        case .checklist: return "- [ ] "
         case .bulleted: return "- \n- \n- "
         case .daily:
             let formatter = DateFormatter()

@@ -181,4 +181,37 @@ final class MarkdownEngineTests: XCTestCase {
         XCTAssertNil(TaskLineEditing.indentTask(atLine: 0, in: "plain line"))
         XCTAssertNil(TaskLineEditing.outdentTask(atLine: 0, in: "  plain line"))
     }
+
+    // MARK: v0.7.8 — checklist seed + the create → type → Enter → type flow
+
+    func testChecklistSeedIsOneEmptyTask() {
+        // One empty task (v0.7.8): Enter adds the next, so the seed
+        // leaves no phantom empties behind the typed tasks.
+        XCTAssertEqual(NoteKind.checklist.seedBody, "- [ ] ")
+        let rendered = MarkdownEngine.render(source: NoteKind.checklist.seedBody,
+                                             mode: .standard, showMarkup: false)
+        XCTAssertEqual(rendered.tasks.count, 1)
+    }
+
+    func testTypeEnterTypeYieldsExactlyTwoTasks() throws {
+        // Create: the caret lands at 6, the end of the seed's only
+        // line (createNoteAndFocus focuses a checklist there).
+        var source = NoteKind.checklist.seedBody
+        var caret = 6
+        // Type the first task.
+        source = (source as NSString).replacingCharacters(in: NSRange(location: caret, length: 0),
+                                                          with: "Buy milk")
+        caret += ("Buy milk" as NSString).length
+        // Enter: a fresh task line follows, caret inside it.
+        let edit = try XCTUnwrap(TaskLineEditing.enterOnTask(source: source, cursor: caret))
+        source = edit.source
+        caret = edit.cursor
+        // Type the second task.
+        source = (source as NSString).replacingCharacters(in: NSRange(location: caret, length: 0),
+                                                          with: "Eggs")
+        XCTAssertEqual(source, "- [ ] Buy milk\n- [ ] Eggs")
+        let rendered = MarkdownEngine.render(source: source, mode: .standard, showMarkup: false)
+        XCTAssertEqual(rendered.tasks.count, 2, "two typed tasks — no phantom seed lines")
+        XCTAssertEqual(rendered.tasks.map(\.isChecked), [false, false])
+    }
 }
