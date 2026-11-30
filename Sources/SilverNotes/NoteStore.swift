@@ -406,6 +406,14 @@ final class NoteStore {
         guard let i = data.notes.firstIndex(where: { $0.id == id }) else { return }
         data.notes[i].isFolded = folded
         save()
+        // Notify like every other mutation (v0.7.8): fold used to be
+        // the one silent change, so the card's lastConfiguredNote went
+        // stale against the store and a later configure could resurrect
+        // the pre-fold visuals — the Part 5 re-test (Nov 30) recorded
+        // an unfolded card that stayed blank. The controller's diffed
+        // reload now reconfigures the card from the store, in step
+        // with pin / colour / mode changes.
+        onStructuralChange?()
     }
 
     /// Fold/unfold a whole list at once (the bottom bar's fold-all

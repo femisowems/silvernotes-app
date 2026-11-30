@@ -131,6 +131,19 @@ enum SNTheme {
                 dark: NSColor(calibratedWhite: 1, alpha: 0.10))
     }
 
+    /// Settings Variation B surfaces (v0.7.8): the segmented
+    /// control's track (the old sidebar surface, repurposed) and
+    /// the accent tint its selected segment wears.
+    static var segmentedTrack: NSColor {
+        dynamic(light: hex(0xECECF1),
+                dark: hex(0x26262B))
+    }
+
+    static var accentTint: NSColor {
+        dynamic(light: hex(0x3F6EA5, alpha: 0.16),
+                dark: hex(0x7AA7D9, alpha: 0.22))
+    }
+
     /// Hover wash for footer buttons. The package gives one wash for
     /// both appearances — rgba(120,120,135,0.15) (rubric §1.6) — so
     /// dark uses it too (v0.7.1 dark pass; previously white 0.12).

@@ -208,33 +208,74 @@ final class NoteTextView: NSTextView {
     // MARK: Task checkbox clicks
 
     override func mouseDown(with event: NSEvent) {
-        // Take keyboard focus explicitly. On Femi's machine, clicks on
-        // a card repeatedly failed to land him in the editor even
-        // though buttons and menus worked — the text view never
-        // became first responder through the normal path. Forcing it
-        // here (and from the card's own click handling) removes the
-        // reliance on that path entirely (Nov 28). v0.7.4: also make
-        // the WINDOW key first — a first responder in a non-key
-        // window still receives no keystrokes, which is exactly the
-        // failure the capture round recorded.
-        if let window = window, window.firstResponder !== self {
-            if !window.isKeyWindow { window.makeKey() }
-            window.makeFirstResponder(self)
-        }
-        if event.clickCount == 1, mode == .standard, let layoutManager = layoutManager, let container = textContainer {
-            let point = convert(event.locationInWindow, from: nil)
-            var pointInContainer = point
-            pointInContainer.x -= textContainerInset.width
-            pointInContainer.y -= textContainerInset.height
-            var fraction: CGFloat = 0
-            let charIndex = layoutManager.characterIndex(for: pointInContainer, in: container,
-                                                         fractionOfDistanceBetweenInsertionPoints: &fraction)
-            if let marker = taskMarkers.first(where: { NSLocationInRange(charIndex, $0.markerRange) }) {
-                toggleTask(marker)
-                return
-            }
+        // Make the WINDOW key first (v0.7.4): a first responder in a
+        // non-key window still receives no keystrokes, which is
+        // exactly the failure the v0.7.3 capture round recorded. The
+        // text view's own mouseDown then handles first responder and
+        // selection tracking natively. The v0.7.4 version of this
+        // method ALSO forced first responder before super — and in
+        // the Part 5 re-test (Nov 30) mouse drag-selection never
+        // engaged while keyboard selection worked; forcing responder
+        // mid-event is the one drag-specific disturbance in this
+        // path, so it goes. The card-chrome click path
+        // (NoteCardView.focusEditor) still forces focus explicitly,
+        // where no drag tracking is at stake.
+        if let window = window, !window.isKeyWindow { window.makeKey() }
+        if event.clickCount == 1,
+           let marker = taskMarker(forClickAt: convert(event.locationInWindow, from: nil)) {
+            toggleTask(marker)
+            return
         }
         super.mouseDown(with: event)
+    }
+
+    /// The task marker a click at `point` (text-view coordinates)
+    /// toggles, if any (v0.7.8). Line-based, mirroring the
+    /// hover-delete hit test that has worked since v0.7.2: the
+    /// click's character index names the LINE, the marker on that
+    /// line is the candidate, and the click must land in the marker
+    /// zone — the part of the line left of the task's text (for an
+    /// empty task, a fixed 24 pt from the fragment's left edge: the
+    /// tick plus its kern gap, leaving the rest of the empty line
+    /// clickable for typing). The pre-v0.7.8 test required the
+    /// character index to fall inside the 5-character marker range,
+    /// but four of those characters are concealed at 0.01 pt, so the
+    /// drawn 15 pt tick straddles glyph boundaries and clicks on it
+    /// mapped outside the range (Femi, Nov 30: "not able to actually
+    /// check any of the checklist buttons", issue #34).
+    func taskMarker(forClickAt point: NSPoint) -> TaskMarker? {
+        guard mode == .standard, let layoutManager = layoutManager, let container = textContainer else { return nil }
+        var pointInContainer = point
+        pointInContainer.x -= textContainerInset.width
+        pointInContainer.y -= textContainerInset.height
+        layoutManager.ensureLayout(for: container)
+        var fraction: CGFloat = 0
+        let charIndex = layoutManager.characterIndex(for: pointInContainer, in: container,
+                                                     fractionOfDistanceBetweenInsertionPoints: &fraction)
+        let ns = string as NSString
+        guard charIndex <= ns.length else { return nil }
+        let lineRange = ns.lineRange(for: NSRange(location: charIndex, length: 0))
+        guard let marker = taskMarkers.first(where: {
+            NSLocationInRange($0.markerRange.location, lineRange)
+        }) else { return nil }
+        // Where the task's text begins: past the 5-char marker and
+        // its one separating space.
+        var contentIndex = marker.markerRange.location + marker.markerRange.length
+        if contentIndex < ns.length, ns.character(at: contentIndex) == 0x20 { contentIndex += 1 }
+        var contentEnd = lineRange.location + lineRange.length
+        if contentEnd > contentIndex, contentEnd > 0, ns.character(at: contentEnd - 1) == 0x0A { contentEnd -= 1 }
+        let zoneRight: CGFloat
+        if contentEnd > contentIndex {
+            // Text present: the zone runs up to the text's first glyph.
+            let glyphIndex = layoutManager.glyphIndexForCharacter(at: contentIndex)
+            zoneRight = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyphIndex, length: 1),
+                                                   in: container).minX - 2
+        } else {
+            let glyphIndex = layoutManager.glyphIndexForCharacter(at: marker.markerRange.location)
+            let fragment = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil)
+            zoneRight = fragment.minX + 24
+        }
+        return pointInContainer.x < zoneRight ? marker : nil
     }
 
     private func toggleTask(_ marker: TaskMarker) {
