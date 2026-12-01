@@ -184,6 +184,45 @@ final class NoteCardBehaviourTests: XCTestCase {
                        "unfolding restores the measured body height")
     }
 
+    /// #42 (found on v0.7.9): a folded CHECKLIST's progress bar
+    /// struck through the title — the row stayed anchored under
+    /// the zero-height body and slid into the title label pinned
+    /// at the card's top. Type 2 (Stacked Summary) re-anchors the
+    /// row under the title when folded. Frames must not intersect,
+    /// and the folded checklist stands taller than a folded plain
+    /// note by roughly the progress row's height.
+    func testFoldedChecklistProgressSitsBelowTheTitle() {
+        let body = "- [] Buy milk\n- [x] Eggs\n- [] Bread\n"
+        var note = SNNote(folderID: UUID(), body: body)
+        let card = NoteCardView(note: note)
+        card.frame = NSRect(x: 0, y: 0, width: 340, height: 10)
+
+        note.isFolded = true
+        card.configure(with: note)
+        card.layoutSubtreeIfNeeded()
+        XCTAssertFalse(card.progressBar.frame.intersects(card.foldedLabel.frame),
+                       "folded progress bar must not overlap the title (bar \(card.progressBar.frame), title \(card.foldedLabel.frame))")
+        XCTAssertGreaterThan(card.progressBar.frame.height, 0,
+                             "a folded checklist keeps its progress bar (Stacked Summary)")
+        let foldedChecklistHeight = card.fittingSize.height
+
+        var plain = SNNote(folderID: UUID(), body: "Just a plain note")
+        plain.isFolded = true
+        let plainCard = NoteCardView(note: plain)
+        plainCard.frame = NSRect(x: 0, y: 0, width: 340, height: 10)
+        plainCard.configure(with: plain)
+        plainCard.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(foldedChecklistHeight, plainCard.fittingSize.height + 12,
+                             "the stacked progress row adds its height under the title")
+
+        // Expanded again: the bar returns under the body and the
+        // title label hides — no intersection either way.
+        note.isFolded = false
+        card.configure(with: note)
+        card.layoutSubtreeIfNeeded()
+        XCTAssertTrue(card.foldedLabel.isHidden)
+    }
+
     func testOnlyOneFormattingStripOpenAtATime() {
         let first = NoteCardView(note: SNNote(folderID: UUID(), body: "One"))
         let second = NoteCardView(note: SNNote(folderID: UUID(), body: "Two"))

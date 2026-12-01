@@ -65,12 +65,15 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
 
     private let textView = NoteTextView()
     private let textScroll = PassthroughScrollView()
-    private let foldedLabel = NSTextField(labelWithString: "")
+    // Internal (not private) so the behaviour tests can assert the
+    // folded layout directly — the v0.7.9 folded overlap (#42) is a
+    // frame-geometry bug that only a frame assertion can pin.
+    let foldedLabel = NSTextField(labelWithString: "")
     private let attachmentsStack = NSStackView()
     private let footerView = FooterStripView()
     private let timestampLabel = NSTextField(labelWithString: "")
-    private let progressLabel = NSTextField(labelWithString: "")
-    private let progressBar = ProgressBarView()
+    let progressLabel = NSTextField(labelWithString: "")
+    let progressBar = ProgressBarView()
     /// Left-bar colour strip (Appearance → colour as a left bar, 2.19).
     private let colorStrip = NSView()
     /// Second shadow layer: CALayer supports one shadow, the package
@@ -89,6 +92,11 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     private var textHeightConstraint: NSLayoutConstraint!
     private var progressHeightConstraint: NSLayoutConstraint!
     private var progressBarHeightConstraint: NSLayoutConstraint!
+    /// The progress row hangs under the body text view when the
+    /// note is expanded — and under the folded title label when it
+    /// is folded (Stacked Summary, #42). Exactly one is active.
+    private var progressTopToTextConstraint: NSLayoutConstraint!
+    private var progressTopToFoldedConstraint: NSLayoutConstraint!
     private var textTopConstraint: NSLayoutConstraint!
     /// "+ Add item" row (v0.7.2): sits between the progress label and
     /// the footer on notes that contain tasks; its height constraint
@@ -367,6 +375,10 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         // 13 sides / 7 bottom. The text view's own 6 pt inset counts
         // toward the top and sides: 5 + 6 = 11, 7 + 6 = 13.
         textTopConstraint = textScroll.topAnchor.constraint(equalTo: attachmentsStack.bottomAnchor, constant: 0)
+        progressTopToTextConstraint = progressBar.topAnchor.constraint(equalTo: textScroll.bottomAnchor, constant: 7)
+        // Starts inactive; updateProgressPlacement activates it
+        // when a checklist note is folded (Stacked Summary, #42).
+        progressTopToFoldedConstraint = progressBar.topAnchor.constraint(equalTo: foldedLabel.bottomAnchor, constant: 6)
         NSLayoutConstraint.activate([
             attachmentsStack.topAnchor.constraint(equalTo: topAnchor, constant: 11),
             attachmentsStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 13),
@@ -386,7 +398,7 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
             colorStrip.bottomAnchor.constraint(equalTo: bottomAnchor),
             colorStrip.widthAnchor.constraint(equalToConstant: 4),
 
-            progressBar.topAnchor.constraint(equalTo: textScroll.bottomAnchor, constant: 7),
+            progressTopToTextConstraint,
             progressBar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 13),
             progressBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -13),
             progressBarHeightConstraint,
@@ -634,6 +646,20 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         progressHeightConstraint?.constant = progress.total > 0 ? 14 : 0
         progressBarHeightConstraint?.constant = progress.total > 0 ? 5 : 0
         progressBar.fraction = progress.total > 0 ? Double(progress.done) / Double(progress.total) : 0
+        updateProgressPlacement(for: note)
+    }
+
+    /// Stacked Summary (Type 2, Femi's pick Dec 1, 2026; #42): a
+    /// folded checklist's progress row sits in its own row UNDER
+    /// the folded title. Before v0.7.10 the row stayed anchored
+    /// under the (zero-height) body, so it slid up and struck
+    /// through the title — plain notes have no progress row, which
+    /// is why only checklists collided. Expanded notes, and folded
+    /// notes without tasks, keep the body anchor.
+    private func updateProgressPlacement(for note: SNNote) {
+        let stacked = note.isFolded && note.taskProgress.total > 0
+        progressTopToTextConstraint?.isActive = !stacked
+        progressTopToFoldedConstraint?.isActive = stacked
     }
 
     private func applyFold(_ folded: Bool, note: SNNote) {
@@ -654,6 +680,7 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         hideTaskDeleteButton()
         updateAddItemVisibility(for: note)
         updateReadMoreVisibility(for: note)
+        updateProgressPlacement(for: note)
     }
 
     /// Applies the note's colour in the Appearance pane's chosen style:
