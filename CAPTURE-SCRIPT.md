@@ -143,3 +143,7 @@ Settings open), and the v0.7.4 re-test round (Part 5) covering the
 five confirmed v0.7.3 failures and the six checks the Nov 28
 capture never performed.
 Grading: VISUAL-AUDIT-RUBRIC.md (109 rows).
+
+## Part 6 — v0.7.8 confirmation (added Nov 30, 2026)
+
+Guided Video Recording session 5 ("SilverNotes — v0.7.8 confirmation capture (Part 6)"). Nine steps re-testing the v0.7.8 round on-device: (1) checklist create → type → Enter → type yields exactly 2 tasks; (2) checkbox click toggles both ways; (3) Fold → Unfold restores the body — and since v0.7.9/v0.7.10 the folded card itself is graded here too: slim (not a tall shell), and a folded checklist shows its progress bar + count in their own row under the title, never struck through it (#40/#42); (4) search type → clear restores the full list; (5) mouse drag-select + Bold; (6) Aa inline strip opens in-card, one at a time; (7) Read more chip expands/collapses (the step Part 5 missed — settles #20 on device); (8) Spaces: tab present on the other desktop, panel state identical across desktops; (9) Settings visual pass — since v0.7.10 this grades **Variation A** (grouped boxes, native controls, filled sidebar selection; Femi switched from B on Dec 1) + Appearance Dark → System. Prep: update to the latest release first, pin the panel open, have a checklist + a long note + ordinary notes ready, two desktops available. Any failure reopens its GitHub issue (#15/#34, #30, #31, #32, #19, #20, #33, #42, #43 respectively).
