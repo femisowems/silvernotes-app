@@ -593,6 +593,12 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         lastColorStyle = colorStyle
         noteID = note.id
         folderID = note.folderID
+        // Assigned BEFORE applyFold/updateTextHeight (v0.7.9 fix):
+        // both read the note being configured — updateTextHeight's
+        // folded-height zeroing read the PREVIOUS note's fold state
+        // when the assignment sat at the end, so the height lagged
+        // one configuration behind (the fold-height test caught it).
+        lastConfiguredNote = note
         applyColour(note)
         if textView.string != note.body {
             textView.string = note.body
@@ -613,7 +619,6 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         applyFold(note.isFolded, note: note)
         textView.refreshRendering()
         updateTextHeight()
-        lastConfiguredNote = note
         updateAddItemVisibility(for: note)
         updateReadMoreVisibility(for: note)
     }
