@@ -80,7 +80,13 @@ final class SettingsController: NSObject, NSWindowDelegate {
     // MARK: Window construction
 
     private func buildWindow() {
-        let content = ThemedBackgroundView(frame: NSRect(x: 0, y: 0, width: 620, height: 430))
+        // Window grew 430 → 470 tall in v0.7.9: the Variation B
+        // panes could only fit 430 by crowding their section
+        // hairlines (controls sat 1 pt — on Appearance, −1 pt —
+        // under the rule). The taller window buys the mockup's
+        // even rhythm: hairline → control 10, rows 8–10 apart,
+        // 28 between sections.
+        let content = ThemedBackgroundView(frame: NSRect(x: 0, y: 0, width: 620, height: 470))
         content.surfaceColor = SNTheme.settingsWindowBackground
         content.onAppearanceChange = { [weak self] in self?.refreshControlColors() }
 
@@ -90,7 +96,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
         // separated only by the hairline border; the selected row
         // is marked by a 3 pt accent bar at its left edge, a
         // semibold label, and an accent icon (no filled pill).
-        let sidebar = ThemedBackgroundView(frame: NSRect(x: 0, y: 0, width: 236, height: 430))
+        let sidebar = ThemedBackgroundView(frame: NSRect(x: 0, y: 0, width: 236, height: 470))
         sidebar.surfaceColor = SNTheme.settingsWindowBackground
         content.addSubview(sidebar)
         let paneSpecs: [(String, String)] = [
@@ -113,10 +119,12 @@ final class SettingsController: NSObject, NSWindowDelegate {
             button.font = NSFont.systemFont(ofSize: 12, weight: .medium)
             button.wantsLayer = true
             button.layer?.cornerRadius = 6
-            button.frame = NSRect(x: 8, y: 430 - 34 - 26 - index * 26, width: 220, height: 26)
+            // First row's top aligns with the pane title's top
+            // (v0.7.9; the rows used to start 16 pt lower).
+            button.frame = NSRect(x: 8, y: 470 - 18 - 26 - index * 26, width: 220, height: 26)
             sidebar.addSubview(button)
             sidebarButtons.append(button)
-            let bar = ThemedBackgroundView(frame: NSRect(x: 0, y: 430 - 34 - 26 - index * 26 + 4,
+            let bar = ThemedBackgroundView(frame: NSRect(x: 0, y: 470 - 18 - 26 - index * 26 + 4,
                                                          width: 3, height: 18))
             bar.surfaceColor = SNTheme.accent
             bar.wantsLayer = true
@@ -125,12 +133,12 @@ final class SettingsController: NSObject, NSWindowDelegate {
             sidebar.addSubview(bar)
             sidebarBars.append(bar)
         }
-        let sidebarBorder = ThemedBackgroundView(frame: NSRect(x: 235, y: 0, width: 1, height: 430))
+        let sidebarBorder = ThemedBackgroundView(frame: NSRect(x: 235, y: 0, width: 1, height: 470))
         sidebarBorder.surfaceColor = SNTheme.settingsSidebarBorder
         content.addSubview(sidebarBorder)
 
         // Panes — ALL built before any refresh runs (see header note).
-        let paneFrame = NSRect(x: 236, y: 0, width: 384, height: 430)
+        let paneFrame = NSRect(x: 236, y: 0, width: 384, height: 470)
         paneViews = [buildGeneralPane(frame: paneFrame),
                      buildAppearancePane(frame: paneFrame),
                      buildEditorPane(frame: paneFrame),
@@ -141,7 +149,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
             content.addSubview(pane)
         }
 
-        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 430),
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 470),
                            styleMask: [.titled, .closable], backing: .buffered, defer: false)
         win.title = "SilverNotes Settings"
         win.contentView = content
@@ -189,6 +197,12 @@ final class SettingsController: NSObject, NSWindowDelegate {
         for sub in view.subviews {
             if let control = sub as? NSControl {
                 control.needsDisplay = true
+            }
+            // Hairline buttons (v0.7.9): re-bake the border colour
+            // for the current appearance.
+            if let button = sub as? NSButton, button.wantsLayer,
+               let layer = button.layer, layer.borderWidth > 0 {
+                layer.borderColor = SNTheme.hairline.cgColor
             }
             retintControls(in: sub)
         }
@@ -244,11 +258,35 @@ final class SettingsController: NSObject, NSWindowDelegate {
         return button
     }
 
+    /// Variation B action button (v0.7.9): a hairline-border button,
+    /// per the mockup — the stock .rounded bezel drew a filled grey
+    /// pill that belongs to neither the panel nor the mockup. The
+    /// border colour is re-baked on appearance changes in
+    /// retintControls (a CGColor cannot re-resolve itself).
+    private func hairlineButton(_ title: String, action: Selector) -> NSButton {
+        let button = NSButton(title: title, target: self, action: action)
+        button.bezelStyle = .inline
+        button.isBordered = false
+        button.wantsLayer = true
+        button.layer?.cornerRadius = 6
+        button.layer?.borderWidth = 1
+        button.layer?.borderColor = SNTheme.hairline.cgColor
+        button.attributedTitle = NSAttributedString(
+            string: title,
+            attributes: [.font: NSFont.systemFont(ofSize: 12),
+                         .foregroundColor: SNTheme.primaryText])
+        return button
+    }
+
     /// Variation B section header (v0.7.8): a small-caps label with
     /// a hairline under it, grouping a pane's controls the way the
     /// panel groups its own content.
     private func paneSectionLabel(_ text: String, in pane: NSView, y: CGFloat) {
-        let field = NSTextField()
+        // A label field, not a bare NSTextField() (v0.7.9): the
+        // editable-field construction could paint its background
+        // behind the first label in a pane (the grey box behind
+        // STARTUP in Femi's Dec 1 v0.7.8 screenshot).
+        let field = NSTextField(labelWithString: "")
         field.attributedStringValue = NSAttributedString(
             string: text.uppercased(),
             attributes: [.font: NSFont.systemFont(ofSize: 10.5, weight: .semibold),
@@ -267,7 +305,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
         let field = NSTextField(labelWithString: text)
         field.font = NSFont.systemFont(ofSize: 14, weight: .bold)
         field.textColor = SNTheme.primaryText
-        field.frame = NSRect(x: 14, y: 392, width: 336, height: 20)
+        field.frame = NSRect(x: 14, y: 432, width: 336, height: 20)
         pane.addSubview(field)
     }
 
@@ -279,62 +317,64 @@ final class SettingsController: NSObject, NSWindowDelegate {
         // Startup / Panel / Updates — flowing down the pane with no
         // dead gap; the version caption sits directly under the
         // Updates section instead of floating at the pane's foot.
-        paneSectionLabel("Startup", in: pane, y: 364)
+        // v0.7.9 spacing rhythm (all panes): section label → hairline
+        // 7, hairline → first control 10, label → its control 4,
+        // rows 8–10 apart, 28 between sections.
+        paneSectionLabel("Startup", in: pane, y: 404)
 
         // Created before refreshLaunchAtLoginState() can ever run —
         // the refresh writes this label in every branch (v0.2.1 fix).
         statusLabel = NSTextField(labelWithString: "")
         statusLabel.font = NSFont.systemFont(ofSize: 12)
         statusLabel.textColor = SNTheme.secondaryText
-        statusLabel.frame = NSRect(x: 14, y: 312, width: 336, height: 18)
+        statusLabel.frame = NSRect(x: 14, y: 341, width: 336, height: 18)
         pane.addSubview(statusLabel)
 
         launchAtLoginCheckbox = paneCheckbox("Launch at login (starts hidden, panel closed)",
-                                             in: pane, y: 336, action: #selector(launchAtLoginChanged(_:)))
+                                             in: pane, y: 367, action: #selector(launchAtLoginChanged(_:)))
 
-        paneSectionLabel("Panel", in: pane, y: 276)
+        paneSectionLabel("Panel", in: pane, y: 299)
 
         // Title shortened in v0.6.0 so it fits the narrower pane the
         // package's 38% sidebar leaves — same meaning, fewer words.
         let hotSide = paneCheckbox("Hot Side — hold the pointer at the screen edge to open",
-                                   in: pane, y: 248, action: #selector(hotSideChanged(_:)))
+                                   in: pane, y: 262, action: #selector(hotSideChanged(_:)))
         hotSide.state = Preferences.hotSideEnabled ? .on : .off
 
-        _ = paneLabel("Dock panel to (remembered per display):", in: pane, y: 222)
+        _ = paneLabel("Dock panel to (remembered per display):", in: pane, y: 234)
         // No display at all (headless transition) falls back to the
         // global preference — this chain used to end in screens[0],
         // which traps on an empty screens array (v0.7.7).
         let currentSide = (NSScreen.main ?? NSScreen.screens.first)
             .map { Preferences.effectivePanelSide(for: $0) } ?? Preferences.panelSide
-        let sideControl = SNSegmentedView(frame: NSRect(x: 14, y: 194, width: 160, height: 26))
+        let sideControl = SNSegmentedView(frame: NSRect(x: 14, y: 204, width: 160, height: 26))
         sideControl.labels = ["Left", "Right"]
         sideControl.selectedSegment = currentSide == .right ? 1 : 0
         sideControl.onSelect = { [weak self] segment in self?.sideChanged(segment: segment) }
         pane.addSubview(sideControl)
 
         let pin = paneCheckbox("Pin panel open (disables click-outside hide)",
-                               in: pane, y: 160, action: #selector(pinChanged(_:)))
+                               in: pane, y: 174, action: #selector(pinChanged(_:)))
         pin.state = Preferences.panelPinned ? .on : .off
 
-        _ = paneLabel("Panel width:", in: pane, y: 134)
-        let widthControl = SNSegmentedView(frame: NSRect(x: 14, y: 106, width: 160, height: 26))
+        _ = paneLabel("Panel width:", in: pane, y: 146)
+        let widthControl = SNSegmentedView(frame: NSRect(x: 14, y: 116, width: 160, height: 26))
         widthControl.labels = ["Standard", "Wide"]
         widthControl.selectedSegment = Preferences.panelWidth == .wide ? 1 : 0
         widthControl.onSelect = { [weak self] segment in self?.widthChanged(segment: segment) }
         pane.addSubview(widthControl)
 
-        paneSectionLabel("Updates", in: pane, y: 72)
+        paneSectionLabel("Updates", in: pane, y: 74)
 
-        updateButton = NSButton(title: "Check for Updates…", target: self,
-                                action: #selector(updateButtonClicked))
-        updateButton.bezelStyle = .rounded
-        updateButton.frame = NSRect(x: 14, y: 34, width: 168, height: 24)
+        updateButton = hairlineButton("Check for Updates…", action: #selector(updateButtonClicked))
+        updateButton.font = NSFont.systemFont(ofSize: 12)
+        updateButton.frame = NSRect(x: 14, y: 33, width: 168, height: 24)
         pane.addSubview(updateButton)
 
         updateStatusLabel = NSTextField(labelWithString: "")
         updateStatusLabel.font = NSFont.systemFont(ofSize: 11)
         updateStatusLabel.textColor = SNTheme.secondaryText
-        updateStatusLabel.frame = NSRect(x: 190, y: 37, width: 180, height: 18)
+        updateStatusLabel.frame = NSRect(x: 190, y: 36, width: 180, height: 18)
         pane.addSubview(updateStatusLabel)
 
         // Read from the bundle (v0.7.7): this label used to hard-code
@@ -344,7 +384,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
         let version = NSTextField(labelWithString: "SilverNotes v\(appVersion)")
         version.font = NSFont.systemFont(ofSize: 11)
         version.textColor = SNTheme.secondaryText
-        version.frame = NSRect(x: 14, y: 10, width: 336, height: 16)
+        version.frame = NSRect(x: 14, y: 9, width: 336, height: 16)
         pane.addSubview(version)
         return pane
     }
@@ -359,44 +399,44 @@ final class SettingsController: NSObject, NSWindowDelegate {
         // flipping the system, so it lives at the top of this pane.
         // Variation B sections (v0.7.8): Appearance / Note colour /
         // Density, each under its small-caps label + hairline.
-        paneSectionLabel("Appearance", in: pane, y: 364)
-        let appearanceControl = SNSegmentedView(frame: NSRect(x: 14, y: 332, width: 220, height: 26))
+        paneSectionLabel("Appearance", in: pane, y: 404)
+        let appearanceControl = SNSegmentedView(frame: NSRect(x: 14, y: 361, width: 220, height: 26))
         appearanceControl.labels = ["System", "Light", "Dark"]
         appearanceControl.selectedSegment = Preferences.appearanceOverride == .light ? 1
             : Preferences.appearanceOverride == .dark ? 2 : 0
         appearanceControl.onSelect = { [weak self] segment in self?.appearanceChanged(segment: segment) }
         pane.addSubview(appearanceControl)
-        let appearanceNote = paneLabel("System follows macOS. Light or Dark keeps SilverNotes in that appearance regardless of the system.", in: pane, y: 296)
+        let appearanceNote = paneLabel("System follows macOS. Light or Dark keeps SilverNotes in that appearance regardless of the system.", in: pane, y: 321)
         appearanceNote.textColor = SNTheme.secondaryText
         appearanceNote.maximumNumberOfLines = 2
         appearanceNote.lineBreakMode = .byWordWrapping
-        appearanceNote.frame = NSRect(x: 14, y: 290, width: 336, height: 32)
+        appearanceNote.frame = NSRect(x: 14, y: 321, width: 336, height: 32)
 
-        paneSectionLabel("Note colour", in: pane, y: 252)
-        let colorControl = SNSegmentedView(frame: NSRect(x: 14, y: 220, width: 200, height: 26))
+        paneSectionLabel("Note colour", in: pane, y: 279)
+        let colorControl = SNSegmentedView(frame: NSRect(x: 14, y: 236, width: 200, height: 26))
         colorControl.labels = ["Full card", "Left bar"]
         colorControl.selectedSegment = Preferences.colorStyle == .leftBar ? 1 : 0
         colorControl.onSelect = { [weak self] segment in self?.colorStyleChanged(segment: segment) }
         pane.addSubview(colorControl)
         // Note copy shortened in v0.6.0 to fit the narrower pane at
         // two lines (same information, fewer words).
-        let colorNote = paneLabel("Full card tints the whole note; Left bar draws the colour as a strip on the card's left edge.", in: pane, y: 184)
+        let colorNote = paneLabel("Full card tints the whole note; Left bar draws the colour as a strip on the card's left edge.", in: pane, y: 196)
         colorNote.textColor = SNTheme.secondaryText
         colorNote.maximumNumberOfLines = 2
         colorNote.lineBreakMode = .byWordWrapping
-        colorNote.frame = NSRect(x: 14, y: 178, width: 336, height: 32)
+        colorNote.frame = NSRect(x: 14, y: 196, width: 336, height: 32)
 
-        paneSectionLabel("Density", in: pane, y: 138)
-        let densityControl = SNSegmentedView(frame: NSRect(x: 14, y: 106, width: 200, height: 26))
+        paneSectionLabel("Density", in: pane, y: 154)
+        let densityControl = SNSegmentedView(frame: NSRect(x: 14, y: 111, width: 200, height: 26))
         densityControl.labels = ["Standard", "Compact"]
         densityControl.selectedSegment = Preferences.density == .compact ? 1 : 0
         densityControl.onSelect = { [weak self] segment in self?.densityChanged(segment: segment) }
         pane.addSubview(densityControl)
-        let densityNote = paneLabel("Compact turns note lists into one-line rows with a capture field and keyboard hints — a triage view.", in: pane, y: 70)
+        let densityNote = paneLabel("Compact turns note lists into one-line rows with a capture field and keyboard hints — a triage view.", in: pane, y: 71)
         densityNote.textColor = SNTheme.secondaryText
         densityNote.maximumNumberOfLines = 2
         densityNote.lineBreakMode = .byWordWrapping
-        densityNote.frame = NSRect(x: 14, y: 64, width: 336, height: 32)
+        densityNote.frame = NSRect(x: 14, y: 71, width: 336, height: 32)
         return pane
     }
 
@@ -404,12 +444,12 @@ final class SettingsController: NSObject, NSWindowDelegate {
         let pane = NSView(frame: frame)
         paneTitle("Editor", in: pane)
 
-        paneSectionLabel("Editing", in: pane, y: 364)
+        paneSectionLabel("Editing", in: pane, y: 404)
         let markup = paneCheckbox("Show Markdown markup (reveal **, ::, # while editing)",
-                                  in: pane, y: 336, action: #selector(markupChanged(_:)))
+                                  in: pane, y: 367, action: #selector(markupChanged(_:)))
         markup.state = UserDefaults.standard.bool(forKey: Preferences.showMarkupKey) ? .on : .off
 
-        _ = paneLabel("Body text size:", in: pane, y: 300)
+        _ = paneLabel("Body text size:", in: pane, y: 339)
         fontSizeStepper = NSStepper()
         fontSizeStepper.minValue = 11
         fontSizeStepper.maxValue = 16
@@ -417,14 +457,14 @@ final class SettingsController: NSObject, NSWindowDelegate {
         fontSizeStepper.doubleValue = Preferences.bodyFontSize
         fontSizeStepper.target = self
         fontSizeStepper.action = #selector(fontSizeChanged(_:))
-        fontSizeStepper.frame = NSRect(x: 14, y: 272, width: 20, height: 24)
+        fontSizeStepper.frame = NSRect(x: 14, y: 311, width: 20, height: 24)
         pane.addSubview(fontSizeStepper)
         fontSizeLabel = NSTextField(labelWithString: "")
         fontSizeLabel.font = NSFont.systemFont(ofSize: 12)
         fontSizeLabel.textColor = SNTheme.primaryText
-        fontSizeLabel.frame = NSRect(x: 42, y: 274, width: 200, height: 18)
+        fontSizeLabel.frame = NSRect(x: 42, y: 313, width: 200, height: 18)
         pane.addSubview(fontSizeLabel)
-        let note = paneLabel("Also adjustable in the panel with ⌘+ and ⌘−.", in: pane, y: 246)
+        let note = paneLabel("Also adjustable in the panel with ⌘+ and ⌘−.", in: pane, y: 285)
         note.textColor = SNTheme.secondaryText
         return pane
     }
@@ -433,22 +473,22 @@ final class SettingsController: NSObject, NSWindowDelegate {
         let pane = NSView(frame: frame)
         paneTitle("Backups", in: pane)
 
-        paneSectionLabel("Snapshots", in: pane, y: 364)
-        _ = paneLabel("SilverNotes snapshots its store as you work and keeps the 7 newest copies.", in: pane, y: 336)
+        paneSectionLabel("Snapshots", in: pane, y: 404)
+        _ = paneLabel("SilverNotes snapshots its store as you work and keeps the 7 newest copies.", in: pane, y: 369)
         backupsCountLabel = NSTextField(labelWithString: "")
         backupsCountLabel.font = NSFont.systemFont(ofSize: 12)
         backupsCountLabel.textColor = SNTheme.primaryText
-        backupsCountLabel.frame = NSRect(x: 14, y: 308, width: 336, height: 18)
+        backupsCountLabel.frame = NSRect(x: 14, y: 343, width: 336, height: 18)
         pane.addSubview(backupsCountLabel)
         backupsRecentLabel = NSTextField(labelWithString: "")
         backupsRecentLabel.font = NSFont.systemFont(ofSize: 12)
         backupsRecentLabel.textColor = SNTheme.primaryText
-        backupsRecentLabel.frame = NSRect(x: 14, y: 284, width: 336, height: 18)
+        backupsRecentLabel.frame = NSRect(x: 14, y: 317, width: 336, height: 18)
         pane.addSubview(backupsRecentLabel)
 
-        let openButton = NSButton(title: "Open Backups Folder", target: self, action: #selector(openBackupsFolder))
-        openButton.bezelStyle = .rounded
-        openButton.frame = NSRect(x: 14, y: 244, width: 180, height: 24)
+        let openButton = hairlineButton("Open Backups Folder", action: #selector(openBackupsFolder))
+        openButton.font = NSFont.systemFont(ofSize: 12)
+        openButton.frame = NSRect(x: 14, y: 283, width: 180, height: 24)
         pane.addSubview(openButton)
         return pane
     }
@@ -457,7 +497,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
         let pane = NSView(frame: frame)
         paneTitle("Shortcuts", in: pane)
 
-        paneSectionLabel("Reference", in: pane, y: 364)
+        paneSectionLabel("Reference", in: pane, y: 404)
         let lines = """
         Control + Option + Command + Space — show / hide the panel
         Esc — close the toolbar, then the panel
@@ -482,7 +522,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
         field.textColor = SNTheme.primaryText
         field.maximumNumberOfLines = 0
         field.lineBreakMode = .byWordWrapping
-        field.frame = NSRect(x: 14, y: 24, width: 336, height: 324)
+        field.frame = NSRect(x: 14, y: 24, width: 336, height: 363)
         pane.addSubview(field)
         return pane
     }

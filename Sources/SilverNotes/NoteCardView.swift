@@ -782,8 +782,16 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         let used = layoutManager.usedRect(for: container)
         let height = ceil(used.height) + textView.textContainerInset.height * 2
         fullTextHeight = max(28, height)
-        textHeightConstraint.constant = NoteTextCap.visibleHeight(
-            fullHeight: fullTextHeight, expanded: isOversizeExpanded, isEditing: isEditing)
+        // Folded cards collapse the body to zero height (v0.7.9):
+        // applyFold hides the text view, but this manual constraint
+        // chain does not collapse a hidden view's height, so without
+        // the explicit zero the card kept its full body height as a
+        // tall empty shell (Femi's Dec 1 screenshot on v0.7.8).
+        // fullTextHeight is still measured so Unfold restores it.
+        textHeightConstraint.constant = lastConfiguredNote?.isFolded == true
+            ? 0
+            : NoteTextCap.visibleHeight(
+                fullHeight: fullTextHeight, expanded: isOversizeExpanded, isEditing: isEditing)
         updateReadMoreVisibility(for: lastConfiguredNote)
     }
 
