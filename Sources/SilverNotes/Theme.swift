@@ -131,6 +131,20 @@ enum SNTheme {
                 dark: NSColor(calibratedWhite: 1, alpha: 0.10))
     }
 
+    /// Settings Variation A surfaces (v0.7.10): the grouped-form
+    /// boxes sit one step above the window background, and the
+    /// sidebar's selection is a neutral filled rect in the System
+    /// Settings manner.
+    static var settingsGroupFill: NSColor {
+        dynamic(light: hex(0xFFFFFF),
+                dark: hex(0x232329))
+    }
+
+    static var settingsSidebarSelection: NSColor {
+        dynamic(light: hex(0xDFDFE5),
+                dark: hex(0x3A3A41))
+    }
+
     /// Settings Variation B surfaces (v0.7.8): the segmented
     /// control's track (the old sidebar surface, repurposed) and
     /// the accent tint its selected segment wears.
