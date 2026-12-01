@@ -593,6 +593,12 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         lastColorStyle = colorStyle
         noteID = note.id
         folderID = note.folderID
+        // Assigned BEFORE applyFold/updateTextHeight (v0.7.9 fix):
+        // both read the note being configured — updateTextHeight's
+        // folded-height zeroing read the PREVIOUS note's fold state
+        // when the assignment sat at the end, so the height lagged
+        // one configuration behind (the fold-height test caught it).
+        lastConfiguredNote = note
         applyColour(note)
         if textView.string != note.body {
             textView.string = note.body
@@ -613,7 +619,6 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         applyFold(note.isFolded, note: note)
         textView.refreshRendering()
         updateTextHeight()
-        lastConfiguredNote = note
         updateAddItemVisibility(for: note)
         updateReadMoreVisibility(for: note)
     }
@@ -782,8 +787,16 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         let used = layoutManager.usedRect(for: container)
         let height = ceil(used.height) + textView.textContainerInset.height * 2
         fullTextHeight = max(28, height)
-        textHeightConstraint.constant = NoteTextCap.visibleHeight(
-            fullHeight: fullTextHeight, expanded: isOversizeExpanded, isEditing: isEditing)
+        // Folded cards collapse the body to zero height (v0.7.9):
+        // applyFold hides the text view, but this manual constraint
+        // chain does not collapse a hidden view's height, so without
+        // the explicit zero the card kept its full body height as a
+        // tall empty shell (Femi's Dec 1 screenshot on v0.7.8).
+        // fullTextHeight is still measured so Unfold restores it.
+        textHeightConstraint.constant = lastConfiguredNote?.isFolded == true
+            ? 0
+            : NoteTextCap.visibleHeight(
+                fullHeight: fullTextHeight, expanded: isOversizeExpanded, isEditing: isEditing)
         updateReadMoreVisibility(for: lastConfiguredNote)
     }
 

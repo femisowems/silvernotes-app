@@ -158,6 +158,32 @@ final class NoteCardBehaviourTests: XCTestCase {
         XCTAssertFalse(card.isFormattingStripOpen)
     }
 
+    // MARK: v0.7.9 — folded cards collapse their body height
+
+    func testFoldedCardCollapsesBodyHeightAndUnfoldRestoresIt() {
+        let body = (1...6).map { "Line number \($0) of a fairly ordinary note" }.joined(separator: "\n")
+        let note = SNNote(folderID: UUID(), body: body)
+        let card = NoteCardView(note: note)
+        card.frame = NSRect(x: 0, y: 0, width: 340, height: 10)
+        card.configure(with: note)
+        card.layoutSubtreeIfNeeded()
+        let expandedHeight = card.fittingSize.height
+        XCTAssertGreaterThan(expandedHeight, 120, "a six-line note should stand tall when expanded")
+
+        var foldedNote = note
+        foldedNote.isFolded = true
+        card.configure(with: foldedNote)
+        card.layoutSubtreeIfNeeded()
+        let foldedHeight = card.fittingSize.height
+        XCTAssertLessThan(foldedHeight, expandedHeight - 60,
+                          "a folded card collapses to title + footer, not a tall empty shell")
+
+        card.configure(with: note)
+        card.layoutSubtreeIfNeeded()
+        XCTAssertEqual(card.fittingSize.height, expandedHeight, accuracy: 2,
+                       "unfolding restores the measured body height")
+    }
+
     func testOnlyOneFormattingStripOpenAtATime() {
         let first = NoteCardView(note: SNNote(folderID: UUID(), body: "One"))
         let second = NoteCardView(note: SNNote(folderID: UUID(), body: "Two"))
