@@ -347,16 +347,20 @@ final class NoteCardBehaviourTests: XCTestCase {
         XCTAssertNil(editor.taskMarker(forClickAt: NSPoint(x: 200, y: centre.y)))
     }
 
-    // MARK: v0.7.11 — real-click diagnostics (#34, reopened)
+    // MARK: v0.7.11 — the real click path (#34, reopened)
 
-    /// The v0.7.8 hit-test tests above pass, yet on Femi's machine
-    /// clicking a checklist circle does nothing at all (Dec 2: "Not
+    /// The v0.7.8 hit-test tests above passed while clicking a
+    /// checklist circle on device did nothing at all (Dec 2: "Not
     /// able to click any of the circle… it gets a lot of clicks").
-    /// Those tests call the helper directly on a bare editor; the
-    /// three tests below walk the REAL click path — a configured
-    /// card in a window, hit-testing, a synthetic mouse event — one
-    /// link at a time, so the first failing assertion names the
-    /// broken link instead of the whole chain failing silently.
+    /// Those tests call the helper directly on a bare editor. The
+    /// tests below walk the REAL click path — a configured card in
+    /// a window, hit-testing, a synthetic mouse event — and they
+    /// caught the break the helper tests missed: the editor's frame
+    /// never covered its text, so clicks hit-tested to the scroll
+    /// view's clip view and NoteTextView.mouseDown never ran. The
+    /// card now keeps the editor's frame covering its clip view
+    /// (layout()) and runs the checkbox test itself for clicks that
+    /// still arrive at the card (mouseDown).
 
     /// The card's editor, reached by walking the real subview tree
     /// (card → its text scroll view → the document view), exactly
@@ -390,10 +394,10 @@ final class NoteCardBehaviourTests: XCTestCase {
                            eventNumber: 1, clickCount: 1, pressure: 1)!
     }
 
-    /// Link 1 — delivery: a click at the drawn tick must hit-test
-    /// to the card's text view (not the card, a scroll view, or an
-    /// overlay), or NoteTextView.mouseDown never runs at all.
-    func testDiagnosticTickClickHitTestsToTheTextView() {
+    /// Delivery: a click at the drawn tick must hit-test to the
+    /// card's text view — the assertion that failed before the
+    /// layout() frame fix (the hit view was the NSClipView).
+    func testTickClickHitTestsToTheTextView() {
         let (window, textView) = cardInWindow(body: "- [ ] Buy milk\n- [ ] Eggs")
         let tick = tickCentre(in: textView, taskIndex: 0)
         let windowPoint = textView.convert(tick, to: nil)
@@ -402,9 +406,9 @@ final class NoteCardBehaviourTests: XCTestCase {
                       "click at the drawn tick hit \(String(describing: hit)), not the text view")
     }
 
-    /// Link 2 — handling: a real mouseDown delivered straight to
-    /// the text view at the tick must flip the task in the source.
-    func testDiagnosticDirectMouseDownOnTextViewTogglesTheTask() {
+    /// Handling: a real mouseDown delivered straight to the text
+    /// view at the tick must flip the task in the source.
+    func testDirectMouseDownOnTextViewTogglesTheTask() {
         let (window, textView) = cardInWindow(body: "- [ ] Buy milk\n- [ ] Eggs")
         let tick = tickCentre(in: textView, taskIndex: 0)
         let windowPoint = textView.convert(tick, to: nil)
@@ -413,9 +417,9 @@ final class NoteCardBehaviourTests: XCTestCase {
                       "after mouseDown on the text view the body is: \(textView.string)")
     }
 
-    /// Link 3 — end to end: the click goes to whichever view the
-    /// hit test returns, exactly as AppKit would deliver it.
-    func testDiagnosticClickAtTheTickThroughHitTestingTogglesTheTask() {
+    /// End to end: the click goes to whichever view the hit test
+    /// returns, exactly as AppKit would deliver it.
+    func testClickAtTheTickThroughHitTestingTogglesTheTask() {
         let (window, textView) = cardInWindow(body: "- [ ] Buy milk\n- [ ] Eggs")
         let tick = tickCentre(in: textView, taskIndex: 0)
         let windowPoint = textView.convert(tick, to: nil)
@@ -423,6 +427,42 @@ final class NoteCardBehaviourTests: XCTestCase {
         hit?.mouseDown(with: mouseDownEvent(atWindowPoint: windowPoint, window: window))
         XCTAssertTrue(textView.string.contains("- [x] Buy milk"),
                       "hit view was \(String(describing: hit)); body is now: \(textView.string)")
+    }
+
+    /// The card's own click path: clicks over the text that arrive
+    /// at the card (the device failure's actual route) must toggle
+    /// when they land on a tick…
+    func testCardMouseDownAtTheTickTogglesTheTask() {
+        let (window, textView) = cardInWindow(body: "- [ ] Buy milk\n- [ ] Eggs")
+        guard let card = window.contentView as? NoteCardView else {
+            XCTFail("the window's content view is the card")
+            return
+        }
+        let tick = tickCentre(in: textView, taskIndex: 0)
+        let windowPoint = textView.convert(tick, to: nil)
+        card.mouseDown(with: mouseDownEvent(atWindowPoint: windowPoint, window: window))
+        XCTAssertTrue(textView.string.contains("- [x] Buy milk"),
+                      "after mouseDown on the card the body is: \(textView.string)")
+    }
+
+    /// …and must NOT toggle when they land on the task's text —
+    /// those keep the click-to-focus behaviour.
+    func testCardMouseDownOnTaskTextDoesNotToggle() {
+        let (window, textView) = cardInWindow(body: "- [ ] Buy milk\n- [ ] Eggs")
+        guard let card = window.contentView as? NoteCardView else {
+            XCTFail("the window's content view is the card")
+            return
+        }
+        let glyphIndex = textView.layoutManager!.glyphIndexForCharacter(at: 11)
+        let fragment = textView.layoutManager!.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil)
+        let glyphRect = textView.layoutManager!.boundingRect(forGlyphRange: NSRange(location: glyphIndex, length: 1),
+                                                              in: textView.textContainer!)
+        let textPoint = NSPoint(x: glyphRect.minX + 2 + textView.textContainerInset.width,
+                                y: fragment.midY + textView.textContainerInset.height)
+        let windowPoint = textView.convert(textPoint, to: nil)
+        card.mouseDown(with: mouseDownEvent(atWindowPoint: windowPoint, window: window))
+        XCTAssertTrue(textView.string.contains("- [ ] Buy milk"),
+                      "a click on the task text must not toggle; body is: \(textView.string)")
     }
 }
 
