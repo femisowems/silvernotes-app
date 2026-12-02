@@ -346,6 +346,84 @@ final class NoteCardBehaviourTests: XCTestCase {
         let centre = tickCentre(in: editor, taskIndex: 1)
         XCTAssertNil(editor.taskMarker(forClickAt: NSPoint(x: 200, y: centre.y)))
     }
+
+    // MARK: v0.7.11 — real-click diagnostics (#34, reopened)
+
+    /// The v0.7.8 hit-test tests above pass, yet on Femi's machine
+    /// clicking a checklist circle does nothing at all (Dec 2: "Not
+    /// able to click any of the circle… it gets a lot of clicks").
+    /// Those tests call the helper directly on a bare editor; the
+    /// three tests below walk the REAL click path — a configured
+    /// card in a window, hit-testing, a synthetic mouse event — one
+    /// link at a time, so the first failing assertion names the
+    /// broken link instead of the whole chain failing silently.
+
+    /// The card's editor, reached by walking the real subview tree
+    /// (card → its text scroll view → the document view), exactly
+    /// as a click's hit test would find it.
+    private func cardTextView(_ card: NoteCardView) -> NoteTextView? {
+        for sub in card.subviews {
+            if let scroll = sub as? NSScrollView,
+               let textView = scroll.documentView as? NoteTextView {
+                return textView
+            }
+        }
+        return nil
+    }
+
+    private func cardInWindow(body: String) -> (NSWindow, NoteTextView) {
+        let note = SNNote(folderID: UUID(), body: body)
+        let card = NoteCardView(note: note)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 600),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = card
+        card.layoutSubtreeIfNeeded()
+        let textView = cardTextView(card)
+        XCTAssertNotNil(textView, "the card's editor must be reachable through its scroll view")
+        textView?.layoutManager?.ensureLayout(for: textView!.textContainer!)
+        return (window, textView!)
+    }
+
+    private func mouseDownEvent(atWindowPoint point: NSPoint, window: NSWindow) -> NSEvent {
+        NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [],
+                           timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                           eventNumber: 1, clickCount: 1, pressure: 1)!
+    }
+
+    /// Link 1 — delivery: a click at the drawn tick must hit-test
+    /// to the card's text view (not the card, a scroll view, or an
+    /// overlay), or NoteTextView.mouseDown never runs at all.
+    func testDiagnosticTickClickHitTestsToTheTextView() {
+        let (window, textView) = cardInWindow(body: "- [ ] Buy milk\n- [ ] Eggs")
+        let tick = tickCentre(in: textView, taskIndex: 0)
+        let windowPoint = textView.convert(tick, to: nil)
+        let hit = window.contentView?.hitTest(windowPoint)
+        XCTAssertTrue(hit is NoteTextView,
+                      "click at the drawn tick hit \(String(describing: hit)), not the text view")
+    }
+
+    /// Link 2 — handling: a real mouseDown delivered straight to
+    /// the text view at the tick must flip the task in the source.
+    func testDiagnosticDirectMouseDownOnTextViewTogglesTheTask() {
+        let (window, textView) = cardInWindow(body: "- [ ] Buy milk\n- [ ] Eggs")
+        let tick = tickCentre(in: textView, taskIndex: 0)
+        let windowPoint = textView.convert(tick, to: nil)
+        textView.mouseDown(with: mouseDownEvent(atWindowPoint: windowPoint, window: window))
+        XCTAssertTrue(textView.string.contains("- [x] Buy milk"),
+                      "after mouseDown on the text view the body is: \(textView.string)")
+    }
+
+    /// Link 3 — end to end: the click goes to whichever view the
+    /// hit test returns, exactly as AppKit would deliver it.
+    func testDiagnosticClickAtTheTickThroughHitTestingTogglesTheTask() {
+        let (window, textView) = cardInWindow(body: "- [ ] Buy milk\n- [ ] Eggs")
+        let tick = tickCentre(in: textView, taskIndex: 0)
+        let windowPoint = textView.convert(tick, to: nil)
+        let hit = window.contentView?.hitTest(windowPoint)
+        hit?.mouseDown(with: mouseDownEvent(atWindowPoint: windowPoint, window: window))
+        XCTAssertTrue(textView.string.contains("- [x] Buy milk"),
+                      "hit view was \(String(describing: hit)); body is now: \(textView.string)")
+    }
 }
 
 /// An outer list scroll view that records wheel events handed to it,
