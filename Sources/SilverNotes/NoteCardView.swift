@@ -452,6 +452,19 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     override func layout() {
         super.layout()
         softShadowLayer.frame = bounds
+        // The editor must OWN the area its text is drawn in
+        // (v0.7.11, #34): the text view is created with a zero frame
+        // and AppKit's document-view sizing never grows it in this
+        // construction, so the text paints outside the view's frame
+        // and clicks there hit-test to the scroll view's CLIP view —
+        // NoteTextView.mouseDown (the checkbox test, drag-selection)
+        // never runs for them, which is why checklist circles could
+        // not be clicked on device while every helper test passed.
+        // Keep the editor's frame exactly covering its clip view.
+        let clipSize = textScroll.contentView.bounds.size
+        if clipSize.width > 0, clipSize.height > 0, textView.frame.size != clipSize {
+            textView.frame = NSRect(origin: .zero, size: clipSize)
+        }
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -962,12 +975,19 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         guard let marker = textView.taskMarkers.first(where: {
             NSLocationInRange($0.markerRange.location, lineRange)
         }) else { return false }
+        toggleTaskMarker(marker)
+        return true
+    }
+
+    /// Flips one task's checkbox character through the editor's own
+    /// undoable editing path — the single toggle seam shared by the
+    /// ⌘⏎ handler above and the card's click handling (v0.7.11).
+    private func toggleTaskMarker(_ marker: TaskMarker) {
         let replacement = marker.isChecked ? " " : "x"
         if textView.shouldChangeText(in: marker.checkboxCharRange, replacementString: replacement) {
             textView.insertText(replacement, replacementRange: marker.checkboxCharRange)
             textView.didChangeText()
         }
-        return true
     }
 
     // MARK: Task hover delete (v0.7.2)
@@ -1068,7 +1088,20 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     /// buttons, checkboxes, attachment cards) keep their own clicks.
     override func mouseDown(with event: NSEvent) {
         if !isTrashMode, lastConfiguredNote?.isFolded == false {
-            focusEditorAtNearestPosition(to: convert(event.locationInWindow, from: nil))
+            let pointInCard = convert(event.locationInWindow, from: nil)
+            // Checklist ticks first (v0.7.11, #34): clicks over the
+            // text reach the card whenever the editor's own mouseDown
+            // doesn't get them (its frame never covered its text —
+            // see layout()), so run the editor's checkbox test here,
+            // in the editor's coordinates, and toggle through the
+            // shared editing path. Clicks elsewhere on the card keep
+            // the click-to-focus behaviour below.
+            if event.clickCount == 1, textScroll.frame.contains(pointInCard),
+               let marker = textView.taskMarker(forClickAt: textView.convert(pointInCard, from: self)) {
+                toggleTaskMarker(marker)
+                return
+            }
+            focusEditorAtNearestPosition(to: pointInCard)
             return
         }
         super.mouseDown(with: event)
