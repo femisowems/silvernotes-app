@@ -58,7 +58,14 @@ final class NoteStore {
     /// throwaway storage. The "SilverNotes" component is appended
     /// either way, exactly as the default path has always been built.
     init(baseDirectory: URL? = nil) {
+        // CI-probe seam: SILVERNOTES_STORE_BASE redirects the store to a
+        // throwaway directory so the probe (Probe.swift) can run the real
+        // app against seeded data without touching a real user's notes.
+        // Never set outside CI; unset, behaviour is exactly as before.
+        let envBase = ProcessInfo.processInfo.environment["SILVERNOTES_STORE_BASE"]
+            .flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
         let base = baseDirectory
+            ?? envBase
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
         rootDirectory = base.appendingPathComponent("SilverNotes", isDirectory: true)
