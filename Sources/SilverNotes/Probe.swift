@@ -176,8 +176,8 @@ enum Probe {
     }
 
     private static func checklistCardAndEditor() -> (card: NoteCardView, editor: NoteTextView)? {
-        guard let id = checklistID,
-              let root = PanelController.shared.contentController.view else { return nil }
+        guard let id = checklistID else { return nil }
+        let root = PanelController.shared.contentController.view
         root.layoutSubtreeIfNeeded()
         guard let card = allCards(in: root).first(where: { $0.noteID == id }) else { return nil }
         for sub in card.subviews {
