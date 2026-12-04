@@ -43,6 +43,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // First thing: arm the uncaught-exception logger before any
         // other launch work can run.
         NSSetUncaughtExceptionHandler(silverNotesUncaughtExceptionHandler)
+        // CI probe (Probe.swift): with --sn-probe the app runs its
+        // clean-machine checks against a throwaway store and exits —
+        // no status item, no splash, no update check.
+        if Probe.isEnabled {
+            Probe.begin()
+            return
+        }
         Preferences.registerDefaults()
         Preferences.applyAppearanceOverride()
         NoteStore.shared.load()
