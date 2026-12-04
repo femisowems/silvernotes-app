@@ -183,6 +183,17 @@ enum Probe {
             }
             check("Settings window opens", settings != nil)
             if let settings {
+                // Every pane checkbox is built at 332×20 by the one
+                // factory; a title wider than the row truncates with
+                // an ellipsis in the real window (the Hot Side title
+                // did exactly this until the Dec 2026 cleanup). The
+                // glyph + gap take roughly 28 pt of the row.
+                if let content = settings.contentView {
+                    let offenders = checkboxTitlesTooWide(in: content)
+                    check("Settings checkbox titles fit their rows",
+                          offenders.isEmpty,
+                          offenders.joined(separator: "; "))
+                }
                 snapshot(settings.contentView, name: "05-settings.png")
                 settings.close()
             }
@@ -250,6 +261,25 @@ enum Probe {
                                        windowNumber: window.windowNumber, context: nil,
                                        eventNumber: 1, clickCount: 1, pressure: 1)!
         hit?.mouseDown(with: event)
+    }
+
+    /// Titles of pane checkboxes (the 332×20 factory geometry) whose
+    /// rendered text is wider than the row leaves room for.
+    private static func checkboxTitlesTooWide(in root: NSView) -> [String] {
+        var offenders: [String] = []
+        func walk(_ view: NSView) {
+            if let button = view as? NSButton,
+               abs(button.frame.width - 332) < 1, abs(button.frame.height - 20) < 1 {
+                let font = button.font ?? NSFont.systemFont(ofSize: 13)
+                let titleWidth = (button.title as NSString).size(withAttributes: [.font: font]).width
+                if titleWidth + 28 > button.frame.width {
+                    offenders.append("\(button.title) (\(Int(titleWidth)) pt)")
+                }
+            }
+            for sub in view.subviews { walk(sub) }
+        }
+        walk(root)
+        return offenders
     }
 
     // MARK: Output
