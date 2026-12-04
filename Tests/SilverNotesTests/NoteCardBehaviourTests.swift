@@ -531,7 +531,10 @@ final class NoteCardBehaviourTests: XCTestCase {
             textView.frame.height, NoteTextCap.maxVisibleHeight + 1,
             "the long note should be capped near \(NoteTextCap.maxVisibleHeight) pt, "
             + "got \(textView.frame.height)")
-        let visibleBottom = textView.frame.height - textView.textContainerInset.height * 2
+        // Container-space boundary of the visible region: a fragment
+        // renders at container y + the top inset, so the boundary is
+        // the frame height minus ONE inset (v0.7.14 geometry).
+        let visibleBottom = textView.frame.height - textView.textContainerInset.height
         var glyphIndex = 0
         var straddled: CGFloat?
         var hidden = 0
@@ -577,7 +580,11 @@ final class NoteCardBehaviourTests: XCTestCase {
         let cappedHeight = textView.frame.height
         XCTAssertLessThanOrEqual(cappedHeight, NoteTextCap.maxVisibleHeight + 1)
 
+        // The toggle animates the height over 0.25 s in the app; the
+        // test spins the run loop so the animation lands, then reads
+        // the settled state.
         card.readMoreButton.performClick(nil)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.5))
         card.layoutSubtreeIfNeeded()
         XCTAssertEqual(card.readMoreButton.title, "Show less ⌃")
         XCTAssertTrue(card.capFadeView.isHidden,
@@ -587,6 +594,7 @@ final class NoteCardBehaviourTests: XCTestCase {
                              + "the capped \(cappedHeight)")
 
         card.readMoreButton.performClick(nil)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.5))
         card.layoutSubtreeIfNeeded()
         XCTAssertEqual(textView.frame.height, cappedHeight, accuracy: 1,
                        "collapsing restores the capped height")

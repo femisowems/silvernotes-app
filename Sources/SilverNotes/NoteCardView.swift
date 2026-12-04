@@ -952,15 +952,21 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     }
 
     /// The line-bounded cap fit (v0.7.14): walks the laid-out line
-    /// fragments and finds the last one whose bottom sits entirely
-    /// within the cap's text region. Returns the text-view height
-    /// that ends exactly on that fragment's bottom (so no line is
-    /// ever sliced), plus how many fragments fall below it. Falls
-    /// back to the raw cap when not even one fragment fits.
+    /// fragments and finds the last one that fits entirely under the
+    /// cap. Geometry: a fragment renders at container y + the TOP
+    /// inset inside the text view, so it is fully visible in a view
+    /// of height H iff its bottom ≤ H − inset — the capped height
+    /// therefore ends exactly on a fragment bottom (+ the top
+    /// inset), NOT on the full-height formula's bottom padding:
+    /// keeping that padding would leave a 6 pt slice of the next
+    /// line showing (the first CI run's test failure: fragment
+    /// bottom 290.8 vs the 269 boundary the naive formula implied).
+    /// Returns that height plus how many fragments fall below it.
+    /// Falls back to the raw cap when not even one fragment fits.
     private func lineBoundedFit(layoutManager: NSLayoutManager,
                                 container: NSTextContainer) -> (height: CGFloat, hiddenLines: Int) {
         let inset = textView.textContainerInset.height
-        let capText = NoteTextCap.maxVisibleHeight - inset * 2
+        let capText = NoteTextCap.maxVisibleHeight - inset
         var bottoms: [CGFloat] = []
         var glyphIndex = 0
         let glyphCount = layoutManager.numberOfGlyphs
@@ -976,7 +982,7 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         guard visibleCount > 0 else {
             return (NoteTextCap.maxVisibleHeight, max(0, bottoms.count - 1))
         }
-        return (ceil(bottoms[visibleCount - 1]) + inset * 2,
+        return (ceil(bottoms[visibleCount - 1]) + inset,
                 bottoms.count - visibleCount)
     }
 
