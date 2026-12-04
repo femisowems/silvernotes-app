@@ -13,6 +13,11 @@ import AppKit
 ///      end to end, through hit-testing — not the helper directly)
 ///   3. fold collapses a card and unfold restores its body (#30/#40)
 ///   4. Settings opens
+///   5. the wider visual record (Dec 4 extension): Folders home, the
+///      gear menu, Trash, an empty folder, and the panel + Settings
+///      again under the Dark appearance — so every release ships with
+///      pictures of the surfaces a visual audit grades, not just the
+///      two the first probe captured.
 ///
 /// It screenshots the panel/Settings along the way and writes a
 /// plain-text report (also printed to stdout, so it lands in the CI
@@ -35,6 +40,7 @@ enum Probe {
 
     private static var results: [(name: String, pass: Bool, detail: String)] = []
     private static var checklistID: UUID?
+    private static var emptyFolderID: UUID?
     private static var expandedCardHeight: CGFloat = 0
 
     private static func check(_ name: String, _ pass: Bool, _ detail: String = "") {
@@ -72,6 +78,13 @@ enum Probe {
         _ = store.createNote(in: folder.id,
                              body: "Probe long note\n" + (1...30).map { "Line \($0) of the probe long note, here to give the list some scroll." }.joined(separator: "\n"))
         _ = store.createNote(in: folder.id, body: "Probe plain note\nA short ordinary note.")
+        // Fixtures for the wider captures: an empty folder (empty-state
+        // shot) and a trashed note (Trash shot).
+        let empty = store.createFolder(name: "Probe Empty")
+        emptyFolderID = empty.id
+        let trashed = store.createNote(in: folder.id,
+                                       body: "Probe trashed note\nThis note was deleted on purpose, for the Trash capture.")
+        store.moveToTrash(id: trashed.id)
         PanelController.shared.show()
         after(1.6) { stepPanelAndClick() }
     }
@@ -80,6 +93,15 @@ enum Probe {
 
     private static func stepPanelAndClick() {
         check("panel is visible and on screen", PanelController.shared.panelIsVisible)
+        // The panel's first presentation is the Folders home — capture
+        // it before navigating away (Dec 4 visual-record extension).
+        let content = PanelController.shared.contentController
+        check("panel opens on the Folders home",
+              content.presentation == .folders,
+              "presentation: \(content.presentation)")
+        if let panelWindow = panelWindow() {
+            snapshot(panelWindow.contentView, name: "06-folders.png")
+        }
         PanelController.shared.contentController.openAllNotes()
         after(0.7) {
             guard let panelWindow = panelWindow() else {
@@ -167,11 +189,116 @@ enum Probe {
                         if let panelWindow = panelWindow() {
                             snapshot(panelWindow.contentView, name: "04-unfolded.png")
                         }
-                        stepSettings()
+                        stepGearMenu()
                     }
                 }
             }
         }
+    }
+
+    // MARK: Wider visual record (Dec 4 extension)
+
+    /// Opens the checklist card's gear menu through its real footer
+    /// button and captures the menu panel — the menu's render (rows,
+    /// colour swatches, surfaces) is otherwise invisible to CI.
+    private static func stepGearMenu() {
+        guard let (card, _) = checklistCardAndEditor(),
+              let panelWindow = panelWindow() else {
+            check("gear menu opens from a card", false, "card or panel missing")
+            stepTrash()
+            return
+        }
+        card.scrollToVisible(card.bounds)
+        after(0.4) {
+            guard let gear = findButton(in: card, toolTip: "Note options") else {
+                check("gear menu opens from a card", false, "gear button not found")
+                stepTrash()
+                return
+            }
+            gear.performClick(nil)
+            after(0.8) {
+                let menuPanel = NSApp.windows.first {
+                    $0.isVisible && $0 !== panelWindow && $0 is NSPanel
+                }
+                check("gear menu opens from a card", menuPanel != nil)
+                if let menuPanel {
+                    snapshot(menuPanel.contentView, name: "07-gear-menu.png")
+                }
+                GearMenu.dismissIfOpen()
+                after(0.3) { stepTrash() }
+            }
+        }
+    }
+
+    private static func stepTrash() {
+        let content = PanelController.shared.contentController
+        content.openTrash()
+        after(0.7) {
+            check("Trash view opens", content.presentation == .trash,
+                  "presentation: \(content.presentation)")
+            if let panelWindow = panelWindow() {
+                snapshot(panelWindow.contentView, name: "08-trash.png")
+            }
+            stepEmptyFolder()
+        }
+    }
+
+    private static func stepEmptyFolder() {
+        guard let emptyID = emptyFolderID else { stepSettings(); return }
+        let content = PanelController.shared.contentController
+        content.openFolder(emptyID)
+        after(0.7) {
+            check("empty folder opens", content.presentation == .notes(folderID: emptyID),
+                  "presentation: \(content.presentation)")
+            if let panelWindow = panelWindow() {
+                snapshot(panelWindow.contentView, name: "09-empty-folder.png")
+            }
+            stepSettings()
+        }
+    }
+
+    /// Second pass under the Dark appearance: the panel back on All
+    /// Notes and Settings again. The check compares the dark panel
+    /// render against the light one — identical bytes would mean the
+    /// appearance flip never reached the views.
+    private static func stepDark() {
+        Preferences.appearanceOverride = .dark
+        Preferences.applyAppearanceOverride()
+        let content = PanelController.shared.contentController
+        content.openAllNotes()
+        after(1.1) {
+            if let panelWindow = panelWindow() {
+                snapshot(panelWindow.contentView, name: "10-all-notes-dark.png")
+            }
+            let light = try? Data(contentsOf: outputDirectory.appendingPathComponent("01-all-notes.png"))
+            let dark = try? Data(contentsOf: outputDirectory.appendingPathComponent("10-all-notes-dark.png"))
+            check("dark appearance changes the panel render",
+                  light != nil && dark != nil && light != dark,
+                  "light \(light?.count ?? 0) bytes, dark \(dark?.count ?? 0) bytes")
+            SettingsController.shared.show()
+            after(1.0) {
+                let panel = panelWindow()
+                let settings = NSApp.windows.first {
+                    $0.isVisible && $0 !== panel && $0.frame.width > 100
+                }
+                check("Settings opens in dark appearance", settings != nil)
+                if let settings {
+                    snapshot(settings.contentView, name: "11-settings-dark.png")
+                    settings.close()
+                }
+                Preferences.appearanceOverride = .system
+                Preferences.applyAppearanceOverride()
+                finish()
+            }
+        }
+    }
+
+    private static func findButton(in view: NSView, toolTip: String) -> NSButton? {
+        if let button = view as? NSButton, button.toolTip == toolTip { return button }
+        for sub in view.subviews {
+            if let found = findButton(in: sub, toolTip: toolTip) { return found }
+        }
+        return nil
     }
 
     private static func stepSettings() {
@@ -197,7 +324,7 @@ enum Probe {
                 snapshot(settings.contentView, name: "05-settings.png")
                 settings.close()
             }
-            finish()
+            stepDark()
         }
     }
 
