@@ -36,3 +36,15 @@ jobs:
         with:
           name: SilverNotes-app-v0.1.0
           path: SilverNotes-app-v0.1.0.zip
+      - name: Upload the CI probe output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SilverNotes-probe-output
+          path: dist/probe-output
+          if-no-files-found: ignore
+
+
+
+
+
