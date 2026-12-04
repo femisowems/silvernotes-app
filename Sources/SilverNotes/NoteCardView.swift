@@ -128,6 +128,10 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     /// The text's full laid-out height at the current width, before
     /// the Read-more cap is applied.
     private var fullTextHeight: CGFloat = 28
+    /// Container width at the last updateTextHeight() measurement;
+    /// layout() re-measures when the card settles at a different
+    /// width (v0.7.13 — see layout()).
+    private var lastMeasuredTextWidth: CGFloat = -1
     /// True while this card's gear menu is open: the card keeps an
     /// accent ring so the menu's owner is never ambiguous (Nov 28 —
     /// the menu opens over neighbouring notes).
@@ -464,6 +468,32 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         let clipSize = textScroll.contentView.bounds.size
         if clipSize.width > 0, clipSize.height > 0, textView.frame.size != clipSize {
             textView.frame = NSRect(origin: .zero, size: clipSize)
+        }
+        // Height follows width (v0.7.13): configure() measures the
+        // text before the editor has any width (container at 0, text
+        // laid out unwrapped), so a line that wraps at the card's
+        // real width was never counted and fell below the editor's
+        // frame — the seeded build checklist clipped its last task
+        // in every probe capture (frame 146 pt vs 161.8 pt needed).
+        // When layout settles at a width the height was not measured
+        // at, measure again — then pin the editor's height straight
+        // from the fresh constraint, in this same pass: the clip
+        // height the pin read above still carries the OLD
+        // constraint, and without the re-pin the corrected height
+        // only arrives on some later layout pass that may never be
+        // scheduled (the diagnostic needed a forced pass to settle).
+        // The guard keys on width only, so the height change cannot
+        // loop this.
+        if clipSize.width > 0 {
+            let renderWidth = clipSize.width - textView.textContainerInset.width * 2
+            if renderWidth > 0, abs(renderWidth - lastMeasuredTextWidth) > 0.5 {
+                updateTextHeight()
+                let settled = NSSize(width: clipSize.width,
+                                     height: textHeightConstraint.constant)
+                if textView.frame.size != settled {
+                    textView.frame = NSRect(origin: .zero, size: settled)
+                }
+            }
         }
     }
 
@@ -823,6 +853,25 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
 
     private func updateTextHeight() {
         guard let layoutManager = textView.layoutManager, let container = textView.textContainer else { return }
+        // Measure at the width the text actually renders at
+        // (v0.7.13): during configure() the editor has no width yet
+        // (its container sits at 0 and the layout manager lays out
+        // unwrapped — the diagnostic printed used height 133.3 for
+        // text that needs 155.8 at its real width), so whenever the
+        // clip view has a real width, pin the container to it before
+        // measuring. The width this measurement is taken at is also
+        // recorded — layout() compares it against the width the card
+        // settles at and re-measures when they differ.
+        let clipWidth = textScroll.contentView.bounds.width
+        if clipWidth > 0 {
+            let renderWidth = clipWidth - textView.textContainerInset.width * 2
+            if renderWidth > 0,
+               abs(container.containerSize.width - renderWidth) > 0.5 {
+                container.containerSize = NSSize(width: renderWidth,
+                                                 height: CGFloat.greatestFiniteMagnitude)
+            }
+        }
+        lastMeasuredTextWidth = container.containerSize.width
         layoutManager.ensureLayout(for: container)
         let used = layoutManager.usedRect(for: container)
         let height = ceil(used.height) + textView.textContainerInset.height * 2
