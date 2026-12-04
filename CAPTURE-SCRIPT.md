@@ -142,7 +142,7 @@ v0.7.3 checks 44–48 (Part 4; check 47 is the Part 2 flip with
 Settings open), and the v0.7.4 re-test round (Part 5) covering the
 five confirmed v0.7.3 failures and the six checks the Nov 28
 capture never performed.
-Grading: VISUAL-AUDIT-RUBRIC.md (109 rows).
+Grading: VISUAL-AUDIT-RUBRIC.md (119 rows).
 
 ## Part 6 — v0.7.8 confirmation (added Nov 30, 2026)
 
