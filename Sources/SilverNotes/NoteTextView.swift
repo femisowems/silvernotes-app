@@ -36,6 +36,14 @@ final class PassthroughScrollView: NSScrollView {
     }
 }
 
+/// A view that never takes a click: the Read-more cap fade
+/// (v0.7.14) overlays the bottom of a capped card's text area, and
+/// clicks there must reach the editor beneath it exactly as if the
+/// fade were not drawn.
+final class CapFadeView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 /// The in-card editor for SilverNotes v0.1.0. The card IS the editor:
 /// this text view holds the note's source text and renders hidden Markdown
 /// by applying attributes only (see MarkdownEngine). Characters are never
