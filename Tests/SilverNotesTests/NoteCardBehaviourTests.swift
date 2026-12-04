@@ -328,13 +328,15 @@ final class NoteCardBehaviourTests: XCTestCase {
                        y: fragment.midY + editor.textContainerInset.height)
     }
 
-    /// The drawn tick sits on the text's optical centre — a little
-    /// BELOW the line fragment's geometric middle (flipped
-    /// coordinates: larger y is lower on screen), because the glyph
-    /// mass sits between the baseline and the x-height line, not in
-    /// the middle of the full line-height box. Pins the direction
-    /// and the rough size of the nudge (~1 pt at the default body
-    /// font) so the alignment can't silently regress to the middle.
+    /// The drawn tick sits on the text's optical centre — BELOW the
+    /// line fragment's geometric middle (flipped coordinates:
+    /// larger y is lower on screen), because the glyph mass sits
+    /// between the baseline and the x-height line, not in the
+    /// middle of the full line-height box — plus the extra 1 pt
+    /// drop Femi asked for after the first preview. Pins the
+    /// direction and the rough size of the total nudge (~1.6 pt at
+    /// the default body font) so the alignment can't silently
+    /// regress to the middle.
     func testDrawnTickSitsOnTheTextOpticalCentre() {
         let editor = laidOutEditor(body: "- [ ] Buy milk")
         let lm = editor.layoutManager as! SNLayoutManager
@@ -345,10 +347,10 @@ final class NoteCardBehaviourTests: XCTestCase {
         let fragment = lm.lineFragmentRect(forGlyphAt: glyphRange.location,
                                            effectiveRange: nil)
         let nudge = centre.y - fragment.midY
-        XCTAssertGreaterThan(nudge, 0.4,
+        XCTAssertGreaterThan(nudge, 1.2,
                              "the tick should sit below the fragment middle "
                              + "(nudge \(nudge))")
-        XCTAssertLessThan(nudge, 2.5,
+        XCTAssertLessThan(nudge, 3.5,
                           "the tick should sit only slightly below the "
                           + "fragment middle (nudge \(nudge))")
     }

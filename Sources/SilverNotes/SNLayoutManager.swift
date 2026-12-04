@@ -103,12 +103,19 @@ final class SNLayoutManager: NSLayoutManager {
                                               lineHeight: defaultLineHeight(for: font)))
     }
 
+    /// Extra downward bias on top of the optical centre: the pure
+    /// optical centre still read a touch high to Femi's eye in the
+    /// first preview (Dec 4, 2026), so the tick sits this much lower
+    /// again — about 1.6 pt below the fragment middle in total at
+    /// the default body size.
+    static let tickDrop: CGFloat = 1.0
+
     /// Baseline (with any extra line height split evenly above and
     /// below, the typesetter's half-leading model) minus half the
     /// x-height: where the eye reads the middle of a line of text.
     static func opticalCentreY(fragment: NSRect, font: NSFont, lineHeight: CGFloat) -> CGFloat {
         let baseline = fragment.minY + (fragment.height - lineHeight) / 2 + font.ascender
-        return baseline - font.xHeight / 2
+        return baseline - font.xHeight / 2 + tickDrop
     }
 
     /// The font the task's text is set in: the first real-sized font
