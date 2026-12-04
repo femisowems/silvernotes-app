@@ -107,9 +107,16 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     private var footerTopConstraint: NSLayoutConstraint!
     /// "Read more / Show less" row (v0.7.3): sits between the Add-item
     /// row and the footer on notes taller than the cap; same collapse
-    /// mechanics as the Add-item row.
-    private let readMoreButton = NSButton(title: "Read more", target: nil, action: nil)
+    /// mechanics as the Add-item row. Internal (not private) so the
+    /// behaviour tests can assert the counted title (v0.7.14).
+    let readMoreButton = NSButton(title: "Read more", target: nil, action: nil)
     private var readMoreHeightConstraint: NSLayoutConstraint!
+    /// Cap fade (v0.7.14): a gradient at the bottom of the text area,
+    /// transparent at the top and the card's surface colour at the
+    /// bottom, shown only while the note is capped — the text melts
+    /// into the card instead of ending mid-line. Click-through.
+    /// Internal so the behaviour tests can assert its visibility.
+    let capFadeView = CapFadeView()
     /// Inline formatting strip (v0.7.8, Variation 2): Aa expands it
     /// inside the card, between the Read-more row and the footer;
     /// its height constraint collapses it to zero when closed.
@@ -125,6 +132,14 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     /// Session-only (never persisted, like folding): the user has
     /// expanded this oversize note past the cap.
     private var isOversizeExpanded = false
+    /// Rendered lines hidden below the line-bounded cap (v0.7.14);
+    /// counted in updateTextHeight, named in the Read-more title.
+    private var hiddenLineCount = 0
+    /// Set by toggleReadMore so the height change it triggers runs
+    /// through the constraint's animator (v0.7.14); consumed by
+    /// updateTextHeight, and cleared by the toggle either way so it
+    /// can never leak into an unrelated height change.
+    private var animateNextHeightChange = false
     /// The text's full laid-out height at the current width, before
     /// the Read-more cap is applied.
     private var fullTextHeight: CGFloat = 28
@@ -218,6 +233,21 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         textView.translatesAutoresizingMaskIntoConstraints = false
         textScroll.documentView = textView
         addSubview(textScroll)
+
+        // Cap fade (v0.7.14): gradient layer over the bottom of the
+        // text area; its colours are baked in applyCardSurface from
+        // the card's current surface colour. Geometry (Quartz):
+        // startPoint is the TOP of the layer, endPoint the bottom —
+        // transparent into the surface colour.
+        capFadeView.wantsLayer = true
+        capFadeView.layer = CAGradientLayer()
+        if let gradient = capFadeView.layer as? CAGradientLayer {
+            gradient.startPoint = CGPoint(x: 0.5, y: 1)
+            gradient.endPoint = CGPoint(x: 0.5, y: 0)
+        }
+        capFadeView.translatesAutoresizingMaskIntoConstraints = false
+        capFadeView.isHidden = true
+        addSubview(capFadeView)
 
         foldedLabel.font = SNTheme.titleFont
         foldedLabel.textColor = SNTheme.primaryText
@@ -393,6 +423,11 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
             textScroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -7),
             textHeightConstraint,
 
+            capFadeView.leadingAnchor.constraint(equalTo: textScroll.leadingAnchor),
+            capFadeView.trailingAnchor.constraint(equalTo: textScroll.trailingAnchor),
+            capFadeView.bottomAnchor.constraint(equalTo: textScroll.bottomAnchor),
+            capFadeView.heightAnchor.constraint(equalToConstant: 26),
+
             foldedLabel.topAnchor.constraint(equalTo: topAnchor, constant: 11),
             foldedLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 13),
             foldedLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -13),
@@ -533,6 +568,13 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         bakeWithOwnAppearance {
             layer?.backgroundColor = surfaceColor.cgColor
             softShadowLayer.backgroundColor = surfaceColor.cgColor
+            // Cap fade (v0.7.14) melts the capped text into whatever
+            // surface the card currently wears — plain, focused, or
+            // a note colour — so it re-bakes with the surface.
+            if let gradient = capFadeView.layer as? CAGradientLayer {
+                gradient.colors = [surfaceColor.withAlphaComponent(0).cgColor,
+                                   surfaceColor.cgColor]
+            }
         }
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         if dark {
@@ -882,11 +924,60 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         // the explicit zero the card kept its full body height as a
         // tall empty shell (Femi's Dec 1 screenshot on v0.7.8).
         // fullTextHeight is still measured so Unfold restores it.
-        textHeightConstraint.constant = lastConfiguredNote?.isFolded == true
-            ? 0
-            : NoteTextCap.visibleHeight(
-                fullHeight: fullTextHeight, expanded: isOversizeExpanded, isEditing: isEditing)
+        //
+        // Line-bounded cap (v0.7.14): the raw 300 pt cap sliced the
+        // last visible line mid-glyph (visible in the v0.7.13 probe
+        // capture — the Welcome note's "marks" at half height). A
+        // capped card now stops at the last line fragment that fits
+        // ENTIRELY under the cap, and counts the lines below it for
+        // the Read-more title.
+        let folded = lastConfiguredNote?.isFolded == true
+        let capped = !folded && NoteTextCap.isCapped(
+            fullHeight: fullTextHeight, expanded: isOversizeExpanded, isEditing: isEditing)
+        var bodyHeight = fullTextHeight
+        hiddenLineCount = 0
+        if capped {
+            let fit = lineBoundedFit(layoutManager: layoutManager, container: container)
+            bodyHeight = fit.height
+            hiddenLineCount = fit.hiddenLines
+        }
+        let target = folded ? 0 : bodyHeight
+        if animateNextHeightChange {
+            textHeightConstraint.animator().constant = target
+            animateNextHeightChange = false
+        } else {
+            textHeightConstraint.constant = target
+        }
         updateReadMoreVisibility(for: lastConfiguredNote)
+    }
+
+    /// The line-bounded cap fit (v0.7.14): walks the laid-out line
+    /// fragments and finds the last one whose bottom sits entirely
+    /// within the cap's text region. Returns the text-view height
+    /// that ends exactly on that fragment's bottom (so no line is
+    /// ever sliced), plus how many fragments fall below it. Falls
+    /// back to the raw cap when not even one fragment fits.
+    private func lineBoundedFit(layoutManager: NSLayoutManager,
+                                container: NSTextContainer) -> (height: CGFloat, hiddenLines: Int) {
+        let inset = textView.textContainerInset.height
+        let capText = NoteTextCap.maxVisibleHeight - inset * 2
+        var bottoms: [CGFloat] = []
+        var glyphIndex = 0
+        let glyphCount = layoutManager.numberOfGlyphs
+        while glyphIndex < glyphCount {
+            var range = NSRange(location: 0, length: 0)
+            let rect = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex,
+                                                      effectiveRange: &range)
+            bottoms.append(rect.maxY)
+            if range.length == 0 { break }
+            glyphIndex = NSMaxRange(range)
+        }
+        let visibleCount = bottoms.filter { $0 <= capText + 0.5 }.count
+        guard visibleCount > 0 else {
+            return (NoteTextCap.maxVisibleHeight, max(0, bottoms.count - 1))
+        }
+        return (ceil(bottoms[visibleCount - 1]) + inset * 2,
+                bottoms.count - visibleCount)
     }
 
     /// The Read-more row shows on any unfolded, non-Trash note whose
@@ -900,8 +991,19 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         readMoreButton.isHidden = !visible
         readMoreHeightConstraint?.constant = visible ? 20 : 0
         if visible {
-            readMoreButton.title = isOversizeExpanded ? "Show less ⌃" : "Read more ⌄"
+            // Counted title (v0.7.14): name what expanding reveals,
+            // so the tap is informed — a paragraph or a novel.
+            if isOversizeExpanded {
+                readMoreButton.title = "Show less ⌃"
+            } else if hiddenLineCount > 0 {
+                readMoreButton.title = "Read more · \(hiddenLineCount) more line\(hiddenLineCount == 1 ? "" : "s") ⌄"
+            } else {
+                readMoreButton.title = "Read more ⌄"
+            }
         }
+        // The cap fade shows only while the text is actually cut:
+        // oversize, not expanded, not being edited (editing uncaps).
+        capFadeView.isHidden = !(visible && !isOversizeExpanded && !isEditing)
         updateFooterTopSpacing()
     }
 
@@ -915,7 +1017,19 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
 
     @objc private func toggleReadMore() {
         isOversizeExpanded.toggle()
-        updateTextHeight()
+        // Animated expand/collapse (v0.7.14): the height change runs
+        // through the constraint's animator inside an animation
+        // context, so the card grows/shrinks over a beat instead of
+        // snapping. The flag is consumed by updateTextHeight; it is
+        // also cleared here so an early return there can never leak
+        // the animation into an unrelated height change.
+        animateNextHeightChange = true
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.25
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            updateTextHeight()
+        }
+        animateNextHeightChange = false
     }
 
     // MARK: NSTextViewDelegate

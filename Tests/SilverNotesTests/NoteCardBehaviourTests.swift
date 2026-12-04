@@ -507,6 +507,92 @@ final class NoteCardBehaviourTests: XCTestCase {
             + "used rect \(layoutManager.usedRect(for: container)), "
             + "last fragment \(lastFragment)")
     }
+
+    /// Line-bounded cap (v0.7.14): a capped card stops on a line
+    /// boundary — no fragment is sliced by the visible bottom edge —
+    /// the cap fade shows, and the Read-more title counts the lines
+    /// hidden below the cap.
+    func testCappedCardStopsOnALineBoundary() {
+        let body = (1...40).map { "Line \($0) of a long note" }.joined(separator: "\n")
+        let note = SNNote(folderID: UUID(), body: body)
+        let card = NoteCardView(note: note)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 350, height: 700),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = card
+        card.layoutSubtreeIfNeeded()
+        guard let textView = cardTextView(card),
+              let layoutManager = textView.layoutManager,
+              let container = textView.textContainer else {
+            XCTFail("the card's editor must be reachable with a layout manager")
+            return
+        }
+        layoutManager.ensureLayout(for: container)
+        XCTAssertLessThanOrEqual(
+            textView.frame.height, NoteTextCap.maxVisibleHeight + 1,
+            "the long note should be capped near \(NoteTextCap.maxVisibleHeight) pt, "
+            + "got \(textView.frame.height)")
+        let visibleBottom = textView.frame.height - textView.textContainerInset.height * 2
+        var glyphIndex = 0
+        var straddled: CGFloat?
+        var hidden = 0
+        while glyphIndex < layoutManager.numberOfGlyphs {
+            var range = NSRange(location: 0, length: 0)
+            let rect = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex,
+                                                      effectiveRange: &range)
+            if rect.minY < visibleBottom - 0.5, rect.maxY > visibleBottom + 0.5 {
+                straddled = rect.maxY
+            }
+            if rect.minY >= visibleBottom - 0.5 { hidden += 1 }
+            if range.length == 0 { break }
+            glyphIndex = NSMaxRange(range)
+        }
+        XCTAssertNil(straddled,
+                     "a line fragment is sliced by the cap (fragment bottom "
+                     + "\(straddled ?? -1) vs visible bottom \(visibleBottom))")
+        XCTAssertGreaterThan(hidden, 0, "the long note must hide lines below the cap")
+        XCTAssertFalse(card.capFadeView.isHidden,
+                       "the cap fade shows while the note is capped")
+        XCTAssertEqual(card.readMoreButton.title,
+                       "Read more · \(hidden) more lines ⌄",
+                       "the title counts the lines hidden below the cap")
+    }
+
+    /// Read-more toggle (v0.7.14): clicking the chip expands the
+    /// card to its full height (fade gone, title flips to Show less)
+    /// and clicking again restores the capped height and the fade.
+    /// The toggle's height change is animated in the app; the test
+    /// asserts the landed state.
+    func testReadMoreToggleExpandsToFullHeightAndBack() {
+        let body = (1...40).map { "Line \($0) of a long note" }.joined(separator: "\n")
+        let note = SNNote(folderID: UUID(), body: body)
+        let card = NoteCardView(note: note)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 350, height: 700),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = card
+        card.layoutSubtreeIfNeeded()
+        guard let textView = cardTextView(card) else {
+            XCTFail("the card's editor must be reachable")
+            return
+        }
+        let cappedHeight = textView.frame.height
+        XCTAssertLessThanOrEqual(cappedHeight, NoteTextCap.maxVisibleHeight + 1)
+
+        card.readMoreButton.performClick(nil)
+        card.layoutSubtreeIfNeeded()
+        XCTAssertEqual(card.readMoreButton.title, "Show less ⌃")
+        XCTAssertTrue(card.capFadeView.isHidden,
+                      "the fade hides once the note is expanded")
+        XCTAssertGreaterThan(textView.frame.height, cappedHeight + 100,
+                             "expanded height \(textView.frame.height) should far exceed "
+                             + "the capped \(cappedHeight)")
+
+        card.readMoreButton.performClick(nil)
+        card.layoutSubtreeIfNeeded()
+        XCTAssertEqual(textView.frame.height, cappedHeight, accuracy: 1,
+                       "collapsing restores the capped height")
+        XCTAssertFalse(card.capFadeView.isHidden,
+                       "the fade returns when the note is capped again")
+    }
 }
 
 /// An outer list scroll view that records wheel events handed to it,
