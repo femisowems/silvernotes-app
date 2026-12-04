@@ -12,7 +12,7 @@ cd "$(dirname "$0")"
 
 APP_NAME="SilverNotes"
 BUNDLE_ID="io.starterdev.silvernotes"
-VERSION="0.7.11"
+VERSION="0.7.12"
 MIN_MACOS="13.0"
 DIST="dist"
 APP="$DIST/$APP_NAME.app"
@@ -67,6 +67,22 @@ PLIST
 
 echo "==> Ad-hoc signing (so macOS will run your own build)…"
 codesign --force --deep --sign - "$APP"
+
+# CI probe: on GitHub Actions (or with SN_PROBE=1), launch the built
+# app in --sn-probe mode against a throwaway store. It drives the real
+# panel (open, checklist click, fold/unfold, Settings), screenshots
+# each step into dist/probe-output/, and prints a PASS/FAIL report to
+# this log. Fail-soft while it shakes down: the XCTest suite above
+# remains the build gate; a probe failure warns but still ships the
+# artifact.
+if [ "${GITHUB_ACTIONS:-}" = "true" ] || [ "${SN_PROBE:-}" = "1" ]; then
+  echo "==> Running CI probe (clean-machine panel check)…"
+  PROBE_DIR="$PWD/dist/probe-output"
+  mkdir -p "$PROBE_DIR"
+  SN_PROBE_OUTPUT="$PROBE_DIR" SILVERNOTES_STORE_BASE="$(mktemp -d)" \
+    "$APP/Contents/MacOS/$APP_NAME" --sn-probe \
+    || echo "WARNING: CI probe reported failures — see the probe report in this log"
+fi
 
 echo ""
 echo "Done: $APP"
