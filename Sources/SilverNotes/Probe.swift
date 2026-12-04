@@ -1,4 +1,6 @@
 import AppKit
+import AVFoundation
+import ImageIO
 
 /// CI probe (Dec 2026): the SilverNotes counterpart of the clean-machine
 /// check built for ClipKeep. There is no way to run a real Mac app in a
@@ -43,6 +45,9 @@ enum Probe {
     private static var longNoteID: UUID?
     private static var emptyFolderID: UUID?
     private static var expandedCardHeight: CGFloat = 0
+    private static var filmFrames: [Data] = []
+    private static var filmError: String?
+    private static var filmBytes = 0
 
     private static func check(_ name: String, _ pass: Bool, _ detail: String = "") {
         results.append((name, pass, detail))
@@ -155,7 +160,7 @@ enum Probe {
                         // only pass vacuously — record it honestly.
                         check("clicking the circle again unchecks the task",
                               false, "not attempted — the check step failed")
-                        stepFold()
+                        stepFilm()
                         return
                     }
                     // Click the same circle again — it must uncheck.
@@ -166,10 +171,208 @@ enum Probe {
                         let body2 = checklistID.flatMap { NoteStore.shared.note(id: $0)?.body } ?? ""
                         check("clicking the circle again unchecks the task",
                               body2.contains("- [ ] Buy milk"))
-                        stepFold()
+                        stepFilm()
                     }
                 }
             }
+        }
+    }
+
+    // MARK: Probe film (Dec 4, 2026)
+    //
+    // The ClipKeep probe film, ported: the stills come from
+    // rendering the panel's own views (cacheDisplay), so a
+    // recording is the same trick on a timer — play scripted
+    // beats, grab a frame at each, encode panel.mp4 with
+    // AVAssetWriter, and write a film-sheet.png contact sheet.
+    // The beats are chosen for motion the stills cannot grade:
+    // above all the Read more expand/collapse animation
+    // (v0.7.14, 0.25 s), plus the checklist tick toggle. The
+    // film is evidence, never a gate: a failure lands in the
+    // report and every check still runs. Frames are drawn
+    // into the encoder UNFLIPPED — the ClipKeep film came out
+    // upside down with a flip in the draw; settled there by
+    // extracting frames and testing transforms.
+
+    /// H.264 needs even frame dimensions.
+    static func evenDimension(_ v: Int) -> Int { v & ~1 }
+
+    private static func stepFilm() {
+        guard let panelWindow = panelWindow() else { stepFold(); return }
+        let root = PanelController.shared.contentController.view
+        let longCard = longNoteID.flatMap { id in
+            allCards(in: root).first(where: { $0.noteID == id })
+        }
+        var beats: [(action: () -> Void, frames: Int, interval: Double)] = []
+        beats.append(({}, 5, 0.09))
+        if let longCard {
+            beats.append(({ _ = longCard.scrollToVisible(longCard.bounds) }, 3, 0.09))
+            // Expand, then collapse — 14 frames at 50 ms spans
+            // the 0.25 s animation and its settle.
+            beats.append(({ longCard.readMoreButton.performClick(nil) }, 14, 0.05))
+            beats.append(({ longCard.readMoreButton.performClick(nil) }, 14, 0.05))
+        }
+        beats.append(({
+            if let (card, _) = checklistCardAndEditor() {
+                card.scrollToVisible(card.bounds)
+            }
+        }, 3, 0.09))
+        // Tick the first task and untick it (net zero — the
+        // probe's own click checks already ran). The editor is
+        // re-fetched inside each beat: a state change can
+        // rebuild the card's text view.
+        for _ in 0..<2 {
+            beats.append(({
+                if let (_, editor) = checklistCardAndEditor(),
+                   tickCentre(in: editor, taskIndex: 0) != nil {
+                    clickTick(in: editor, window: panelWindow, taskIndex: 0)
+                }
+            }, 5, 0.09))
+        }
+        runFilmBeats(beats, index: 0)
+    }
+
+    private static func runFilmBeats(_ beats: [(action: () -> Void, frames: Int, interval: Double)], index: Int) {
+        guard index < beats.count else { finishFilm(); return }
+        let beat = beats[index]
+        beat.action()
+        captureFilmBurst(remaining: beat.frames, interval: beat.interval) {
+            runFilmBeats(beats, index: index + 1)
+        }
+    }
+
+    private static func captureFilmBurst(remaining: Int, interval: Double, then: @escaping () -> Void) {
+        captureFilmFrame()
+        guard remaining > 1 else { then(); return }
+        after(interval) {
+            captureFilmBurst(remaining: remaining - 1, interval: interval, then: then)
+        }
+    }
+
+    private static func captureFilmFrame() {
+        guard let view = panelWindow()?.contentView else { return }
+        view.layoutSubtreeIfNeeded()
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        // Frames ride as PNG data so the encoder and the
+        // contact sheet decode the same standard image type.
+        if let data = rep.representation(using: .png, properties: [:]) {
+            filmFrames.append(data)
+        }
+    }
+
+    private static func finishFilm() {
+        writeFilmSheet()
+        if filmFrames.isEmpty {
+            filmError = "no frames captured"
+        } else if let error = encodeFilm() {
+            filmError = error
+        } else {
+            let url = outputDirectory.appendingPathComponent("panel.mp4")
+            let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+            filmBytes = (attrs?[.size] as? Int) ?? 0
+        }
+        stepFold()
+    }
+
+    private static func filmImage(from data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
+
+    /// Encode the frames as an H.264 MP4 at a fixed 12 fps.
+    /// Returns nil on success, an error string on failure.
+    private static func encodeFilm(fps: Int32 = 12) -> String? {
+        guard let firstData = filmFrames.first,
+              let first = filmImage(from: firstData) else { return "no frames" }
+        let w = evenDimension(first.width)
+        let h = evenDimension(first.height)
+        guard w > 0, h > 0 else { return "bad frame size \(first.width)x\(first.height)" }
+        let url = outputDirectory.appendingPathComponent("panel.mp4")
+        try? FileManager.default.removeItem(at: url)
+        let writer: AVAssetWriter
+        do {
+            writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        } catch { return "writer init: \(error.localizedDescription)" }
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: w,
+            AVVideoHeightKey: h,
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 2_500_000]
+        ])
+        input.expectsMediaDataInRealTime = false
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: w,
+            kCVPixelBufferHeightKey as String: h
+        ])
+        guard writer.canAdd(input) else { return "writer refused the input" }
+        writer.add(input)
+        guard writer.startWriting() else {
+            return "start: \(writer.error?.localizedDescription ?? "unknown")"
+        }
+        writer.startSession(atSourceTime: .zero)
+        var index: Int64 = 0
+        for frameData in filmFrames {
+            guard let frame = filmImage(from: frameData) else {
+                return "a frame failed to decode"
+            }
+            while !input.isReadyForMoreMediaData { Thread.sleep(forTimeInterval: 0.005) }
+            guard let pool = adaptor.pixelBufferPool else { return "no pixel buffer pool" }
+            var raw: CVPixelBuffer?
+            guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &raw) == kCVReturnSuccess,
+                  let buffer = raw else { return "pixel buffer allocation failed" }
+            CVPixelBufferLockBaseAddress(buffer, [])
+            if let base = CVPixelBufferGetBaseAddress(buffer),
+               let ctx = CGContext(data: base, width: w, height: h, bitsPerComponent: 8,
+                                   bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
+                                   space: CGColorSpaceCreateDeviceRGB(),
+                                   bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) {
+                ctx.draw(frame, in: CGRect(x: 0, y: 0, width: w, height: h))
+            }
+            CVPixelBufferUnlockBaseAddress(buffer, [])
+            if !adaptor.append(buffer, withPresentationTime: CMTime(value: index, timescale: fps)) {
+                return "append: \(writer.error?.localizedDescription ?? "unknown")"
+            }
+            index += 1
+        }
+        input.markAsFinished()
+        let done = DispatchSemaphore(value: 0)
+        writer.finishWriting { done.signal() }
+        done.wait()
+        guard writer.status == .completed else {
+            return "finish: \(writer.error?.localizedDescription ?? "status \(writer.status.rawValue)")"
+        }
+        return nil
+    }
+
+    /// A 3×2 contact sheet of evenly-spread film frames — the
+    /// film's contents at a glance, without playing the video.
+    private static func writeFilmSheet() {
+        guard filmFrames.count > 1,
+              let firstData = filmFrames.first,
+              let first = filmImage(from: firstData) else { return }
+        let picks = [0, filmFrames.count / 5, 2 * filmFrames.count / 5,
+                     3 * filmFrames.count / 5, 4 * filmFrames.count / 5,
+                     filmFrames.count - 1]
+        let cellW = first.width / 2, cellH = first.height / 2
+        guard cellW > 0, cellH > 0,
+              let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: cellW * 3, pixelsHigh: cellH * 2,
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                         isPlanar: false, colorSpaceName: .deviceRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0),
+              let ctx = NSGraphicsContext(bitmapImageRep: rep) else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        for (i, pick) in picks.enumerated() {
+            guard let frame = filmImage(from: filmFrames[min(pick, filmFrames.count - 1)]) else { continue }
+            let x = CGFloat(i % 3) * CGFloat(cellW)
+            let y = CGFloat(1 - i / 3) * CGFloat(cellH)
+            ctx.cgContext.draw(frame, in: CGRect(x: x, y: y, width: CGFloat(cellW), height: CGFloat(cellH)))
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        if let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: outputDirectory.appendingPathComponent("film-sheet.png"))
         }
     }
 
@@ -444,6 +647,13 @@ enum Probe {
         if !note.isEmpty { lines.append("NOTE: \(note)") }
         for result in results {
             lines.append("\(result.pass ? "PASS" : "FAIL"): \(result.name)\(result.detail.isEmpty ? "" : " — \(result.detail)")")
+        }
+        if let filmError {
+            lines.append("Film: FAILED — \(filmError)")
+        } else if filmBytes > 0 {
+            lines.append("Film: panel.mp4, \(filmFrames.count) frames at 12 fps, \(filmBytes) bytes")
+        } else {
+            lines.append("Film: not recorded")
         }
         let passed = results.filter { $0.pass }.count
         lines.append("Summary: \(passed)/\(results.count) checks passed")
