@@ -498,6 +498,11 @@ final class NoteCardBehaviourTests: XCTestCase {
         dump("after-window-assignment")
         card.layoutSubtreeIfNeeded()
         dump("after-layout")
+        card.layoutSubtreeIfNeeded()
+        dump("after-layout-2")
+        card.needsLayout = true
+        card.layoutSubtreeIfNeeded()
+        dump("after-layout-3-forced")
     }
 
     /// Height fit (v0.7.13): the seeded "SilverNotes build checklist"
