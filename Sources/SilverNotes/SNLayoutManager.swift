@@ -51,12 +51,8 @@ final class SNLayoutManager: NSLayoutManager {
         for marker in tickMarkers {
             let intersection = NSIntersectionRange(marker.checkboxCharRange, charsToShow)
             guard intersection.length > 0 else { continue }
-            let glyphRange = glyphRange(forCharacterRange: marker.checkboxCharRange, actualCharacterRange: nil)
-            guard glyphRange.length > 0 else { continue }
-            let glyphIndex = glyphRange.location
-            let fragment = lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil)
-            let bounds = boundingRect(forGlyphRange: glyphRange, in: container)
-            let centre = NSPoint(x: bounds.midX + origin.x, y: fragment.midY + origin.y)
+            guard let drawn = tickCentre(marker: marker, container: container) else { continue }
+            let centre = NSPoint(x: drawn.x + origin.x, y: drawn.y + origin.y)
             let circle = NSRect(x: centre.x - 7.5, y: centre.y - 7.5, width: 15, height: 15)
             let path = NSBezierPath(ovalIn: circle)
             if marker.isChecked {
@@ -79,5 +75,57 @@ final class SNLayoutManager: NSLayoutManager {
                 path.stroke()
             }
         }
+    }
+
+    // MARK: Tick placement
+
+    /// The centre the draw pass paints a task's tick at, in
+    /// container coordinates. Horizontally it stays on the checkbox
+    /// glyph's cell; vertically it sits on the task TEXT's optical
+    /// centre — the baseline minus half the x-height — not the line
+    /// fragment's geometric middle. The fragment is a full
+    /// line-height box (ascent + descent + leading), so a circle
+    /// centred in it rides visibly high against the glyphs, whose
+    /// mass sits between the baseline and the x-height line (Femi's
+    /// note, Dec 4, 2026: "the text and checkbox are a bit
+    /// misaligned"). At the default 12.5 pt body font the optical
+    /// centre lands about a point below the fragment middle.
+    func tickCentre(marker: TaskMarker, container: NSTextContainer) -> NSPoint? {
+        let glyphRange = glyphRange(forCharacterRange: marker.checkboxCharRange,
+                                    actualCharacterRange: nil)
+        guard glyphRange.length > 0 else { return nil }
+        let fragment = lineFragmentRect(forGlyphAt: glyphRange.location,
+                                        effectiveRange: nil)
+        let bounds = boundingRect(forGlyphRange: glyphRange, in: container)
+        let font = taskFont(after: marker)
+        return NSPoint(x: bounds.midX,
+                       y: Self.opticalCentreY(fragment: fragment, font: font,
+                                              lineHeight: defaultLineHeight(for: font)))
+    }
+
+    /// Baseline (with any extra line height split evenly above and
+    /// below, the typesetter's half-leading model) minus half the
+    /// x-height: where the eye reads the middle of a line of text.
+    static func opticalCentreY(fragment: NSRect, font: NSFont, lineHeight: CGFloat) -> CGFloat {
+        let baseline = fragment.minY + (fragment.height - lineHeight) / 2 + font.ascender
+        return baseline - font.xHeight / 2
+    }
+
+    /// The font the task's text is set in: the first real-sized font
+    /// at or after the checkbox character (the concealed "]" and
+    /// the space carry the marker's 0.01 pt / body fonts; the scan
+    /// skips anything under 1 pt). Falls back to the body font.
+    private func taskFont(after marker: TaskMarker) -> NSFont {
+        guard let storage = textStorage, storage.length > 0 else { return SNTheme.bodyFont }
+        var index = min(NSMaxRange(marker.checkboxCharRange), storage.length - 1)
+        let limit = min(index + 6, storage.length)
+        while index < limit {
+            if let font = storage.attribute(.font, at: index, effectiveRange: nil) as? NSFont,
+               font.pointSize > 1 {
+                return font
+            }
+            index += 1
+        }
+        return SNTheme.bodyFont
     }
 }

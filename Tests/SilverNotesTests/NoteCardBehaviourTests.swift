@@ -312,12 +312,45 @@ final class NoteCardBehaviourTests: XCTestCase {
             return NSPoint(x: -999, y: -999)
         }
         let marker = editor.taskMarkers[taskIndex]
+        // The layout manager's own computation, so the click lands
+        // exactly where the circle is drawn (since the optical-centre
+        // fix, that is no longer the fragment's midY).
+        if let lm = editor.layoutManager as? SNLayoutManager,
+           let drawn = lm.tickCentre(marker: marker, container: editor.textContainer!) {
+            return NSPoint(x: drawn.x + editor.textContainerInset.width,
+                           y: drawn.y + editor.textContainerInset.height)
+        }
         let glyphRange = editor.layoutManager!.glyphRange(forCharacterRange: marker.checkboxCharRange,
                                                            actualCharacterRange: nil)
         let bounds = editor.layoutManager!.boundingRect(forGlyphRange: glyphRange, in: editor.textContainer!)
         let fragment = editor.layoutManager!.lineFragmentRect(forGlyphAt: glyphRange.location, effectiveRange: nil)
         return NSPoint(x: bounds.midX + editor.textContainerInset.width,
                        y: fragment.midY + editor.textContainerInset.height)
+    }
+
+    /// The drawn tick sits on the text's optical centre — a little
+    /// BELOW the line fragment's geometric middle (flipped
+    /// coordinates: larger y is lower on screen), because the glyph
+    /// mass sits between the baseline and the x-height line, not in
+    /// the middle of the full line-height box. Pins the direction
+    /// and the rough size of the nudge (~1 pt at the default body
+    /// font) so the alignment can't silently regress to the middle.
+    func testDrawnTickSitsOnTheTextOpticalCentre() {
+        let editor = laidOutEditor(body: "- [ ] Buy milk")
+        let lm = editor.layoutManager as! SNLayoutManager
+        let marker = editor.taskMarkers[0]
+        let centre = lm.tickCentre(marker: marker, container: editor.textContainer!)!
+        let glyphRange = lm.glyphRange(forCharacterRange: marker.checkboxCharRange,
+                                       actualCharacterRange: nil)
+        let fragment = lm.lineFragmentRect(forGlyphAt: glyphRange.location,
+                                           effectiveRange: nil)
+        let nudge = centre.y - fragment.midY
+        XCTAssertGreaterThan(nudge, 0.4,
+                             "the tick should sit below the fragment middle "
+                             + "(nudge \(nudge))")
+        XCTAssertLessThan(nudge, 2.5,
+                          "the tick should sit only slightly below the "
+                          + "fragment middle (nudge \(nudge))")
     }
 
     func testCheckboxClickOnTheDrawnTickToggles() {
