@@ -464,6 +464,49 @@ final class NoteCardBehaviourTests: XCTestCase {
         XCTAssertTrue(textView.string.contains("- [ ] Buy milk"),
                       "a click on the task text must not toggle; body is: \(textView.string)")
     }
+
+    /// Height fit (v0.7.13): the seeded "SilverNotes build checklist"
+    /// card rendered in the CI probe with its LAST task line clipped —
+    /// only the top arc of the 5th circle showed, in every capture,
+    /// light and dark. The editor's frame must be tall enough for the
+    /// full laid-out content at the width the text renders at (350 pt
+    /// window = the probe panel's width, where the "Tune the edge
+    /// trigger" line wraps). The failure message carries the measured
+    /// numbers so a red run is itself the diagnosis.
+    func testChecklistCardHeightFitsEveryLine() {
+        let body = """
+        SilverNotes build checklist
+        - [x] Panel slides in from the right edge
+        - [x] Notes save themselves as you type
+        - [ ] Test the panel over a full-screen app
+        - [ ] Tune the edge trigger until it stops surprising me
+        - [ ] Show it to someone and watch where they get stuck
+        """
+        let note = SNNote(folderID: UUID(), body: body)
+        let card = NoteCardView(note: note)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 350, height: 700),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = card
+        card.layoutSubtreeIfNeeded()
+        guard let textView = cardTextView(card),
+              let layoutManager = textView.layoutManager,
+              let container = textView.textContainer else {
+            XCTFail("the card's editor must be reachable with a layout manager")
+            return
+        }
+        layoutManager.ensureLayout(for: container)
+        let glyphRange = layoutManager.glyphRange(for: container)
+        XCTAssertGreaterThan(glyphRange.length, 0, "the editor laid out no glyphs")
+        let lastFragment = layoutManager.lineFragmentRect(
+            forGlyphAt: glyphRange.location + glyphRange.length - 1, effectiveRange: nil)
+        let needed = lastFragment.maxY + textView.textContainerInset.height
+        XCTAssertGreaterThanOrEqual(
+            textView.frame.height, needed,
+            "editor frame is \(textView.frame.height) pt but the last line ends at "
+            + "\(needed) pt — container width \(container.containerSize.width), "
+            + "used rect \(layoutManager.usedRect(for: container)), "
+            + "last fragment \(lastFragment)")
+    }
 }
 
 /// An outer list scroll view that records wheel events handed to it,
