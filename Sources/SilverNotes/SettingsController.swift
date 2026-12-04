@@ -453,7 +453,11 @@ final class SettingsController: NSObject, NSWindowDelegate {
 
         paneSectionLabel("Editing", in: pane, y: 402)
         paneGroup(in: pane, y: 298, height: 98)
-        let markup = paneCheckbox("Show Markdown markup (reveal **, ::, # while editing)",
+        // Title shortened in the Dec 2026 cleanup: at 322 pt it was
+        // the widest Settings checkbox title and truncated in its
+        // row — the CI probe's new title-fit check caught it (the
+        // General pane's Hot Side title was the first offender).
+        let markup = paneCheckbox("Show Markdown markup (**, ::, #) while editing",
                                   in: pane, y: 362, action: #selector(markupChanged(_:)))
         markup.state = UserDefaults.standard.bool(forKey: Preferences.showMarkupKey) ? .on : .off
 
