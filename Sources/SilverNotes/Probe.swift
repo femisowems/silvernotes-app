@@ -87,31 +87,53 @@ enum Probe {
                 finish()
                 return
             }
-            snapshot(panelWindow.contentView, name: "01-all-notes.png")
-            guard let (card, editor) = checklistCardAndEditor() else {
+            guard let (card, _) = checklistCardAndEditor() else {
                 check("checklist card present in All Notes", false)
                 finish()
                 return
             }
             check("checklist card present in All Notes", true)
             expandedCardHeight = card.frame.height
-            clickTick(in: editor, window: panelWindow, taskIndex: 0)
-            after(0.9) {
-                let body = checklistID.flatMap { NoteStore.shared.note(id: $0)?.body } ?? ""
-                let progress = checklistID.flatMap { NoteStore.shared.note(id: $0)?.taskProgress }
-                check("clicking the circle checks the task",
-                      body.contains("- [x] Buy milk") && progress?.done == 1 && progress?.total == 2,
-                      "body now: \(body.replacingOccurrences(of: "\n", with: " | "))")
-                snapshot(panelWindow.contentView, name: "02-after-click.png")
-                // Click the same circle again — it must uncheck.
-                if let (_, editor2) = checklistCardAndEditor() {
-                    clickTick(in: editor2, window: panelWindow, taskIndex: 0)
+            // The card can sit below the list's visible viewport (the
+            // first probe run clicked at window coordinates that landed
+            // on a different card entirely — the checklist was off the
+            // bottom). Scroll it into view before aiming, exactly as a
+            // user would.
+            card.scrollToVisible(card.bounds)
+            after(0.5) {
+                snapshot(panelWindow.contentView, name: "01-all-notes.png")
+                guard let (_, editor) = checklistCardAndEditor() else {
+                    check("checklist editor reachable after scroll", false)
+                    finish()
+                    return
                 }
+                clickTick(in: editor, window: panelWindow, taskIndex: 0)
                 after(0.9) {
-                    let body2 = checklistID.flatMap { NoteStore.shared.note(id: $0)?.body } ?? ""
-                    check("clicking the circle again unchecks the task",
-                          body2.contains("- [ ] Buy milk"))
-                    stepFold()
+                    let body = checklistID.flatMap { NoteStore.shared.note(id: $0)?.body } ?? ""
+                    let progress = checklistID.flatMap { NoteStore.shared.note(id: $0)?.taskProgress }
+                    let checked = body.contains("- [x] Buy milk") && progress?.done == 1 && progress?.total == 2
+                    check("clicking the circle checks the task",
+                          checked,
+                          "body now: \(body.replacingOccurrences(of: "\n", with: " | "))")
+                    snapshot(panelWindow.contentView, name: "02-after-click.png")
+                    guard checked else {
+                        // Without a checked task the uncheck step can
+                        // only pass vacuously — record it honestly.
+                        check("clicking the circle again unchecks the task",
+                              false, "not attempted — the check step failed")
+                        stepFold()
+                        return
+                    }
+                    // Click the same circle again — it must uncheck.
+                    if let (_, editor2) = checklistCardAndEditor() {
+                        clickTick(in: editor2, window: panelWindow, taskIndex: 0)
+                    }
+                    after(0.9) {
+                        let body2 = checklistID.flatMap { NoteStore.shared.note(id: $0)?.body } ?? ""
+                        check("clicking the circle again unchecks the task",
+                              body2.contains("- [ ] Buy milk"))
+                        stepFold()
+                    }
                 }
             }
         }
@@ -121,25 +143,33 @@ enum Probe {
         guard let id = checklistID else { finish(); return }
         NoteStore.shared.setNoteFolded(id: id, folded: true)
         after(0.7) {
-            let foldedHeight = checklistCardAndEditor()?.card.frame.height ?? 0
+            let folded = checklistCardAndEditor()
+            let foldedHeight = folded?.card.frame.height ?? 0
             check("fold collapses the card",
                   foldedHeight > 0 && foldedHeight < expandedCardHeight - 20,
                   "expanded \(Int(expandedCardHeight)) pt, folded \(Int(foldedHeight)) pt")
-            if let panelWindow = panelWindow() {
-                snapshot(panelWindow.contentView, name: "03-folded.png")
-            }
-            NoteStore.shared.setNoteFolded(id: id, folded: false)
-            after(0.7) {
-                let restored = checklistCardAndEditor()
-                let restoredHeight = restored?.card.frame.height ?? 0
-                let editorHeight = restored?.editor.frame.height ?? 0
-                check("unfold restores the card body",
-                      abs(restoredHeight - expandedCardHeight) <= 2 && editorHeight > 0,
-                      "restored \(Int(restoredHeight)) pt, editor \(Int(editorHeight)) pt")
+            // Keep the card in the viewport so the screenshot shows it.
+            if let folded { folded.card.scrollToVisible(folded.card.bounds) }
+            after(0.4) {
                 if let panelWindow = panelWindow() {
-                    snapshot(panelWindow.contentView, name: "04-unfolded.png")
+                    snapshot(panelWindow.contentView, name: "03-folded.png")
                 }
-                stepSettings()
+                NoteStore.shared.setNoteFolded(id: id, folded: false)
+                after(0.7) {
+                    let restored = checklistCardAndEditor()
+                    let restoredHeight = restored?.card.frame.height ?? 0
+                    let editorHeight = restored?.editor.frame.height ?? 0
+                    check("unfold restores the card body",
+                          abs(restoredHeight - expandedCardHeight) <= 2 && editorHeight > 0,
+                          "restored \(Int(restoredHeight)) pt, editor \(Int(editorHeight)) pt")
+                    if let restored { restored.card.scrollToVisible(restored.card.bounds) }
+                    after(0.4) {
+                        if let panelWindow = panelWindow() {
+                            snapshot(panelWindow.contentView, name: "04-unfolded.png")
+                        }
+                        stepSettings()
+                    }
+                }
             }
         }
     }
