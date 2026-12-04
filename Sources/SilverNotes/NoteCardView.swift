@@ -128,6 +128,10 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     /// The text's full laid-out height at the current width, before
     /// the Read-more cap is applied.
     private var fullTextHeight: CGFloat = 28
+    /// Container width at the last updateTextHeight() measurement;
+    /// layout() re-measures when the card settles at a different
+    /// width (v0.7.13 — see layout()).
+    private var lastMeasuredTextWidth: CGFloat = -1
     /// True while this card's gear menu is open: the card keeps an
     /// accent ring so the menu's owner is never ambiguous (Nov 28 —
     /// the menu opens over neighbouring notes).
@@ -464,6 +468,24 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         let clipSize = textScroll.contentView.bounds.size
         if clipSize.width > 0, clipSize.height > 0, textView.frame.size != clipSize {
             textView.frame = NSRect(origin: .zero, size: clipSize)
+        }
+        // Height follows width (v0.7.13): updateTextHeight measures
+        // the laid-out text, but configure() runs before the card
+        // reaches its final width, so the measurement is taken at a
+        // provisional (wider) container — a line that wraps at the
+        // real width was never counted, and the wrapped line fell
+        // below the editor's frame and clipped (the seeded build
+        // checklist lost its last task in every probe capture; the
+        // regression test measured frame 146 pt vs 161.8 pt needed).
+        // When layout settles at a width the height was not measured
+        // at, measure again. The guard keys on width only: the
+        // re-measure changes the height constraint, which re-triggers
+        // layout at the SAME width, so this cannot loop.
+        if clipSize.width > 0 {
+            let renderWidth = clipSize.width - textView.textContainerInset.width * 2
+            if renderWidth > 0, abs(renderWidth - lastMeasuredTextWidth) > 0.5 {
+                updateTextHeight()
+            }
         }
     }
 
@@ -823,6 +845,10 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
 
     private func updateTextHeight() {
         guard let layoutManager = textView.layoutManager, let container = textView.textContainer else { return }
+        // The width this measurement is taken at — layout() compares
+        // it against the width the card finally renders at and
+        // re-measures when they differ (v0.7.13, see layout()).
+        lastMeasuredTextWidth = container.containerSize.width
         layoutManager.ensureLayout(for: container)
         let used = layoutManager.usedRect(for: container)
         let height = ceil(used.height) + textView.textContainerInset.height * 2
