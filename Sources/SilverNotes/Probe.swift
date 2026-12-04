@@ -40,6 +40,7 @@ enum Probe {
 
     private static var results: [(name: String, pass: Bool, detail: String)] = []
     private static var checklistID: UUID?
+    private static var longNoteID: UUID?
     private static var emptyFolderID: UUID?
     private static var expandedCardHeight: CGFloat = 0
 
@@ -75,8 +76,9 @@ enum Probe {
         let checklist = store.createNote(in: folder.id,
                                          body: "- [ ] Buy milk\n- [ ] Eggs")
         checklistID = checklist.id
-        _ = store.createNote(in: folder.id,
-                             body: "Probe long note\n" + (1...30).map { "Line \($0) of the probe long note, here to give the list some scroll." }.joined(separator: "\n"))
+        let longNote = store.createNote(in: folder.id,
+                                        body: "Probe long note\n" + (1...30).map { "Line \($0) of the probe long note, here to give the list some scroll." }.joined(separator: "\n"))
+        longNoteID = longNote.id
         _ = store.createNote(in: folder.id, body: "Probe plain note\nA short ordinary note.")
         // Fixtures for the wider captures: an empty folder (empty-state
         // shot) and a trashed note (Trash shot).
@@ -115,6 +117,16 @@ enum Probe {
                 return
             }
             check("checklist card present in All Notes", true)
+            // Read-more round (v0.7.14): the capped long note's chip
+            // counts its hidden lines and the cap fade is showing.
+            let root = PanelController.shared.contentController.view
+            let longCard = longNoteID.flatMap { id in
+                allCards(in: root).first(where: { $0.noteID == id })
+            }
+            check("Read more chip counts the hidden lines",
+                  longCard?.readMoreButton.title.contains("more line") == true
+                    && longCard?.capFadeView.isHidden == false,
+                  "title: \(longCard?.readMoreButton.title ?? "long-note card not found")")
             expandedCardHeight = card.frame.height
             // The card can sit below the list's visible viewport (the
             // first probe run clicked at window coordinates that landed
