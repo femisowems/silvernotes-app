@@ -469,22 +469,30 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         if clipSize.width > 0, clipSize.height > 0, textView.frame.size != clipSize {
             textView.frame = NSRect(origin: .zero, size: clipSize)
         }
-        // Height follows width (v0.7.13): updateTextHeight measures
-        // the laid-out text, but configure() runs before the card
-        // reaches its final width, so the measurement is taken at a
-        // provisional (wider) container — a line that wraps at the
-        // real width was never counted, and the wrapped line fell
-        // below the editor's frame and clipped (the seeded build
-        // checklist lost its last task in every probe capture; the
-        // regression test measured frame 146 pt vs 161.8 pt needed).
+        // Height follows width (v0.7.13): configure() measures the
+        // text before the editor has any width (container at 0, text
+        // laid out unwrapped), so a line that wraps at the card's
+        // real width was never counted and fell below the editor's
+        // frame — the seeded build checklist clipped its last task
+        // in every probe capture (frame 146 pt vs 161.8 pt needed).
         // When layout settles at a width the height was not measured
-        // at, measure again. The guard keys on width only: the
-        // re-measure changes the height constraint, which re-triggers
-        // layout at the SAME width, so this cannot loop.
+        // at, measure again — then pin the editor's height straight
+        // from the fresh constraint, in this same pass: the clip
+        // height the pin read above still carries the OLD
+        // constraint, and without the re-pin the corrected height
+        // only arrives on some later layout pass that may never be
+        // scheduled (the diagnostic needed a forced pass to settle).
+        // The guard keys on width only, so the height change cannot
+        // loop this.
         if clipSize.width > 0 {
             let renderWidth = clipSize.width - textView.textContainerInset.width * 2
             if renderWidth > 0, abs(renderWidth - lastMeasuredTextWidth) > 0.5 {
                 updateTextHeight()
+                let settled = NSSize(width: clipSize.width,
+                                     height: textHeightConstraint.constant)
+                if textView.frame.size != settled {
+                    textView.frame = NSRect(origin: .zero, size: settled)
+                }
             }
         }
     }
@@ -845,9 +853,24 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
 
     private func updateTextHeight() {
         guard let layoutManager = textView.layoutManager, let container = textView.textContainer else { return }
-        // The width this measurement is taken at — layout() compares
-        // it against the width the card finally renders at and
-        // re-measures when they differ (v0.7.13, see layout()).
+        // Measure at the width the text actually renders at
+        // (v0.7.13): during configure() the editor has no width yet
+        // (its container sits at 0 and the layout manager lays out
+        // unwrapped — the diagnostic printed used height 133.3 for
+        // text that needs 155.8 at its real width), so whenever the
+        // clip view has a real width, pin the container to it before
+        // measuring. The width this measurement is taken at is also
+        // recorded — layout() compares it against the width the card
+        // settles at and re-measures when they differ.
+        let clipWidth = textScroll.contentView.bounds.width
+        if clipWidth > 0 {
+            let renderWidth = clipWidth - textView.textContainerInset.width * 2
+            if renderWidth > 0,
+               abs(container.containerSize.width - renderWidth) > 0.5 {
+                container.containerSize = NSSize(width: renderWidth,
+                                                 height: CGFloat.greatestFiniteMagnitude)
+            }
+        }
         lastMeasuredTextWidth = container.containerSize.width
         layoutManager.ensureLayout(for: container)
         let used = layoutManager.usedRect(for: container)

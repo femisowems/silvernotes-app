@@ -465,46 +465,6 @@ final class NoteCardBehaviourTests: XCTestCase {
                       "a click on the task text must not toggle; body is: \(textView.string)")
     }
 
-    /// TEMPORARY diagnostic (v0.7.13 round): prints the editor's
-    /// geometry at configure time and after placement, so the CI log
-    /// shows exactly which quantity moves. Removed before merge.
-    func testProbeGeometryDiagnostic() {
-        let body = """
-        SilverNotes build checklist
-        - [x] Panel slides in from the right edge
-        - [x] Notes save themselves as you type
-        - [ ] Test the panel over a full-screen app
-        - [ ] Tune the edge trigger until it stops surprising me
-        - [ ] Show it to someone and watch where they get stuck
-        """
-        let note = SNNote(folderID: UUID(), body: body)
-        let card = NoteCardView(note: note)
-        func dump(_ stage: String) {
-            guard let textView = cardTextView(card),
-                  let lm = textView.layoutManager,
-                  let container = textView.textContainer else {
-                print("DIAG \(stage): no editor")
-                return
-            }
-            lm.ensureLayout(for: container)
-            print("DIAG \(stage): card frame \(card.frame.size), editor frame \(textView.frame.size), "
-                + "container \(container.containerSize), inset \(textView.textContainerInset), "
-                + "used \(lm.usedRect(for: container))")
-        }
-        dump("after-init")
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 350, height: 700),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
-        window.contentView = card
-        dump("after-window-assignment")
-        card.layoutSubtreeIfNeeded()
-        dump("after-layout")
-        card.layoutSubtreeIfNeeded()
-        dump("after-layout-2")
-        card.needsLayout = true
-        card.layoutSubtreeIfNeeded()
-        dump("after-layout-3-forced")
-    }
-
     /// Height fit (v0.7.13): the seeded "SilverNotes build checklist"
     /// card rendered in the CI probe with its LAST task line clipped —
     /// only the top arc of the 5th circle showed, in every capture,
