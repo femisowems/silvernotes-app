@@ -19,6 +19,9 @@ final class SNLayoutManager: NSLayoutManager {
     var tickMarkers: [TaskMarker] = []
     /// ::highlight:: ranges from the latest render.
     var highlightRanges: [NSRange] = []
+    /// #rrggbb colour codes from the latest render (v0.8.0), drawn as
+    /// swatch dots after the code text.
+    var colorSwatches: [ColorSwatch] = []
 
     override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
         super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
@@ -75,6 +78,39 @@ final class SNLayoutManager: NSLayoutManager {
                 path.stroke()
             }
         }
+
+        // MARK: Colour swatches (v0.8.0)
+        for swatch in colorSwatches {
+            let intersection = NSIntersectionRange(swatch.range, charsToShow)
+            guard intersection.length > 0 else { continue }
+            guard let drawn = swatchCentre(for: swatch, container: container) else { continue }
+            let centre = NSPoint(x: drawn.x + origin.x, y: drawn.y + origin.y)
+            let circle = NSRect(x: centre.x - 4.5, y: centre.y - 4.5, width: 9, height: 9)
+            let path = NSBezierPath(ovalIn: circle)
+            swatch.color.setFill()
+            path.fill()
+            NSColor(calibratedWhite: 0, alpha: 0.18).setStroke()
+            path.lineWidth = 1
+            path.stroke()
+        }
+    }
+
+    /// The centre the draw pass paints a colour swatch at, in
+    /// container coordinates: just after the code's last character,
+    /// on the line's optical centre (the tick's model, without the
+    /// tick's extra drop — a 9 pt dot reads centred without it).
+    /// Shared by the draw pass and the editor's click test.
+    func swatchCentre(for swatch: ColorSwatch, container: NSTextContainer) -> NSPoint? {
+        let lastChar = NSRange(location: NSMaxRange(swatch.range) - 1, length: 1)
+        let glyphRange = glyphRange(forCharacterRange: lastChar, actualCharacterRange: nil)
+        guard glyphRange.length > 0 else { return nil }
+        let bounds = boundingRect(forGlyphRange: glyphRange, in: container)
+        let fragment = lineFragmentRect(forGlyphAt: glyphRange.location, effectiveRange: nil)
+        let font = (textStorage?.attribute(.font, at: lastChar.location, effectiveRange: nil) as? NSFont)
+            ?? SNTheme.bodyFont
+        let y = Self.opticalCentreY(fragment: fragment, font: font,
+                                    lineHeight: defaultLineHeight(for: font), drop: 0)
+        return NSPoint(x: bounds.maxX + 7, y: y)
     }
 
     // MARK: Tick placement
@@ -113,9 +149,11 @@ final class SNLayoutManager: NSLayoutManager {
     /// Baseline (with any extra line height split evenly above and
     /// below, the typesetter's half-leading model) minus half the
     /// x-height: where the eye reads the middle of a line of text.
-    static func opticalCentreY(fragment: NSRect, font: NSFont, lineHeight: CGFloat) -> CGFloat {
+    /// `drop` defaults to the tick's extra bias; the colour swatches
+    /// pass 0.
+    static func opticalCentreY(fragment: NSRect, font: NSFont, lineHeight: CGFloat, drop: CGFloat = tickDrop) -> CGFloat {
         let baseline = fragment.minY + (fragment.height - lineHeight) / 2 + font.ascender
-        return baseline - font.xHeight / 2 + tickDrop
+        return baseline - font.xHeight / 2 + drop
     }
 
     /// The font the task's text is set in: the first real-sized font

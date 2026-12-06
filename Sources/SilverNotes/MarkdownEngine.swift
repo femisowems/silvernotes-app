@@ -17,6 +17,111 @@ struct MarkdownRenderResult {
     /// Source ranges wrapped in ::highlight:: — drawn as a marker band
     /// by the layout manager (audit 2.13), not as a background attribute.
     let highlightRanges: [NSRange]
+    /// #rrggbb / #rgb colour codes found in the text (v0.8.0) — drawn
+    /// as swatches by the layout manager, never as attributes.
+    let colorSwatches: [ColorSwatch]
+}
+
+/// One colour code in a note's source: its range and its colour as
+/// sRGB components in 0...1 (v0.8.0).
+struct ColorSwatch {
+    let range: NSRange
+    let red: CGFloat
+    let green: CGFloat
+    let blue: CGFloat
+
+    var color: NSColor { NSColor(srgbRed: red, green: green, blue: blue, alpha: 1) }
+}
+
+/// Finds #rrggbb (and short #rgb) colour codes in note source.
+/// Deliberately conservative, like the rest of the engine: a code
+/// counts only with a non-alphanumeric character (or the line start)
+/// before the #, a hard boundary after the digits, and never inside
+/// inline code spans or fenced code blocks — a code sample is about
+/// code, not colour. Pure text scanning, unit-tested.
+enum ColorSwatchScanner {
+
+    static func scan(source: String) -> [ColorSwatch] {
+        var results: [ColorSwatch] = []
+        var inFence = false
+        var lineStart = 0
+        for line in source.components(separatedBy: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") {
+                inFence.toggle()
+            } else if !inFence {
+                scanLine(line, lineStart: lineStart, into: &results)
+            }
+            lineStart += (line as NSString).length + 1
+        }
+        return results
+    }
+
+    private static func scanLine(_ line: String, lineStart: Int, into results: inout [ColorSwatch]) {
+        let ns = line as NSString
+        // Mask inline code spans: text between paired backticks.
+        var codeSpans: [NSRange] = []
+        var i = 0
+        while i < ns.length {
+            if ns.character(at: i) == 0x60 { // `
+                var j = i + 1
+                while j < ns.length, ns.character(at: j) != 0x60 { j += 1 }
+                if j < ns.length {
+                    codeSpans.append(NSRange(location: i, length: j - i + 1))
+                    i = j + 1
+                    continue
+                }
+            }
+            i += 1
+        }
+        func inCode(_ index: Int) -> Bool {
+            codeSpans.contains { index >= $0.location && index < NSMaxRange($0) }
+        }
+        func isHex(_ ch: unichar) -> Bool {
+            (ch >= 0x30 && ch <= 0x39) || (ch >= 0x41 && ch <= 0x46) || (ch >= 0x61 && ch <= 0x66)
+        }
+        func isAlnum(_ ch: unichar) -> Bool {
+            (ch >= 0x30 && ch <= 0x39) || (ch >= 0x41 && ch <= 0x5A) || (ch >= 0x61 && ch <= 0x7A)
+        }
+        func hexValue(_ ch: unichar) -> CGFloat {
+            switch ch {
+            case 0x30...0x39: return CGFloat(ch - 0x30)
+            case 0x41...0x46: return CGFloat(ch - 0x41 + 10)
+            default: return CGFloat(ch - 0x61 + 10)
+            }
+        }
+
+        var k = 0
+        while k < ns.length {
+            guard ns.character(at: k) == 0x23 else { k += 1; continue } // #
+            if k > 0, isAlnum(ns.character(at: k - 1)) { k += 1; continue }
+            if inCode(k) { k += 1; continue }
+            // Count the hex run after the #.
+            var run = 0
+            while k + 1 + run < ns.length, isHex(ns.character(at: k + 1 + run)) { run += 1 }
+            let after = k + 1 + run
+            let boundaryOK = after >= ns.length || !isAlnum(ns.character(at: after))
+            if boundaryOK, run == 6 {
+                let r = hexValue(ns.character(at: k + 1)) * 16 + hexValue(ns.character(at: k + 2))
+                let g = hexValue(ns.character(at: k + 3)) * 16 + hexValue(ns.character(at: k + 4))
+                let b = hexValue(ns.character(at: k + 5)) * 16 + hexValue(ns.character(at: k + 6))
+                results.append(ColorSwatch(range: NSRange(location: lineStart + k, length: 7),
+                                           red: r / 255, green: g / 255, blue: b / 255))
+                k += 7
+                continue
+            }
+            if boundaryOK, run == 3 {
+                let r = hexValue(ns.character(at: k + 1)) * 17
+                let g = hexValue(ns.character(at: k + 2)) * 17
+                let b = hexValue(ns.character(at: k + 3)) * 17
+                results.append(ColorSwatch(range: NSRange(location: lineStart + k, length: 4),
+                                           red: r / 255, green: g / 255, blue: b / 255))
+                k += 4
+                continue
+            }
+            k += 1
+        }
+    }
 }
 
 /// Hidden-Markdown renderer for SilverNotes v0.1.0 (Standard mode).
@@ -49,10 +154,10 @@ enum MarkdownEngine {
                 attr.addAttributes([.font: SNTheme.titleFont, .foregroundColor: SNTheme.primaryText,
                                     .paragraphStyle: SNTheme.titleParagraphStyle], range: titleRange)
             }
-            return MarkdownRenderResult(attributed: attr, tasks: [], highlightRanges: [])
+            return MarkdownRenderResult(attributed: attr, tasks: [], highlightRanges: [], colorSwatches: [])
         case .code:
             attr.addAttributes([.font: SNTheme.codeFont, .foregroundColor: SNTheme.primaryText], range: full)
-            return MarkdownRenderResult(attributed: attr, tasks: [], highlightRanges: [])
+            return MarkdownRenderResult(attributed: attr, tasks: [], highlightRanges: [], colorSwatches: [])
         case .standard:
             break
         }
@@ -146,7 +251,8 @@ enum MarkdownEngine {
             if lineStart > totalLength { break }
         }
 
-        return MarkdownRenderResult(attributed: attr, tasks: tasks, highlightRanges: highlights)
+        return MarkdownRenderResult(attributed: attr, tasks: tasks, highlightRanges: highlights,
+                                    colorSwatches: ColorSwatchScanner.scan(source: source))
     }
 
     // MARK: Line classification
