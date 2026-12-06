@@ -18,6 +18,7 @@ enum Preferences {
     static let captureShortcutsKey = "captureShortcuts" // [actionRaw: [keyCode, modifiers]]; keyCode -1 = none
     static let showColorSwatchesKey = "showColorSwatches" // Bool: draw #rrggbb swatches
     static let colorCopyFormatKey = "colorCopyFormat"     // ColorCopyFormat raw value
+    static let themeIDKey = "themeID"                     // ThemePalette id (v0.9.0)
     static let recentMoveFoldersKey = "recentMoveFolders" // [folder UUID strings], most recent first
 
     static func registerDefaults() {
@@ -34,6 +35,7 @@ enum Preferences {
             appearanceOverrideKey: "system",
             showColorSwatchesKey: true,
             colorCopyFormatKey: ColorCopyFormat.hex.rawValue,
+            themeIDKey: "paperEmber",
         ])
     }
 
@@ -180,6 +182,13 @@ enum Preferences {
     static var colorCopyFormat: ColorCopyFormat {
         get { ColorCopyFormat(rawValue: UserDefaults.standard.string(forKey: colorCopyFormatKey) ?? ColorCopyFormat.hex.rawValue) ?? .hex }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: colorCopyFormatKey) }
+    }
+
+    /// The selected theme's palette id (v0.9.0). Paper & Ember is the
+    /// default; unknown ids fall back to it in ThemePalette.named.
+    static var themeID: String {
+        get { UserDefaults.standard.string(forKey: themeIDKey) ?? "paperEmber" }
+        set { UserDefaults.standard.set(newValue, forKey: themeIDKey) }
     }
 
     // MARK: Move-to-folder recents (v0.8.0)

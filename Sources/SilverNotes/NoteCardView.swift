@@ -312,7 +312,9 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         // updateReadMoreVisibility). The layer colour is re-baked in
         // refreshAppearanceSurfaces like the card's other surfaces.
         readMoreButton.wantsLayer = true
-        readMoreButton.layer?.cornerRadius = 6
+        // Pill-shaped since the v0.9.0 styling pass (radius = half the
+        // chip's 22 pt height).
+        readMoreButton.layer?.cornerRadius = 11
         readMoreButton.layer?.backgroundColor = SNTheme.accentTint.cgColor
         readMoreButton.translatesAutoresizingMaskIntoConstraints = false
         readMoreButton.isHidden = true
@@ -593,9 +595,11 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
             layer?.shadowRadius = 1.5
             layer?.shadowOffset = NSSize(width: 0, height: -1)
             softShadowLayer.shadowColor = ink.cgColor
-            softShadowLayer.shadowOpacity = 0.05
-            softShadowLayer.shadowRadius = 7
-            softShadowLayer.shadowOffset = NSSize(width: 0, height: -4)
+            // Softer, larger ambient shadow (v0.9.0 styling pass —
+            // the design's 0 2px 10px rgba(20,22,30,.07), halved blur).
+            softShadowLayer.shadowOpacity = 0.07
+            softShadowLayer.shadowRadius = 10
+            softShadowLayer.shadowOffset = NSSize(width: 0, height: -5)
         }
     }
 
@@ -998,7 +1002,7 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
             && note?.isFolded == false
             && fullTextHeight > NoteTextCap.maxVisibleHeight
         readMoreButton.isHidden = !visible
-        readMoreHeightConstraint?.constant = visible ? 20 : 0
+        readMoreHeightConstraint?.constant = visible ? 22 : 0
         if visible {
             // Counted title (v0.7.14): name what expanding reveals,
             // so the tap is informed — a paragraph or a novel.
