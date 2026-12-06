@@ -502,7 +502,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
 
     private func rebakeThemedSurfaces(in view: NSView) {
         if let themed = view as? ThemedBackgroundView {
-            themed.surfaceColor = themed.surfaceColor
+            themed.rebakeSurface()
         }
         for sub in view.subviews { rebakeThemedSurfaces(in: sub) }
     }
@@ -837,6 +837,11 @@ private final class ThemedBackgroundView: NSView {
     /// Fired after the surface re-bake on an appearance change; the
     /// Settings content view uses it to refresh its controls too.
     var onAppearanceChange: (() -> Void)?
+
+    /// Re-bakes against the current palette (v0.9.0): a theme switch
+    /// doesn't change the appearance, so the appearance hook never
+    /// fires for it — Settings calls this on its themed surfaces.
+    func rebakeSurface() { bakeSurface() }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
