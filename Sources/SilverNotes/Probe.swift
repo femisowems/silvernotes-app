@@ -43,6 +43,7 @@ enum Probe {
     private static var results: [(name: String, pass: Bool, detail: String)] = []
     private static var checklistID: UUID?
     private static var longNoteID: UUID?
+    private static var plainNoteID: UUID?
     private static var emptyFolderID: UUID?
     private static var expandedCardHeight: CGFloat = 0
     private static var filmFrames: [Data] = []
@@ -84,7 +85,9 @@ enum Probe {
         let longNote = store.createNote(in: folder.id,
                                         body: "Probe long note\n" + (1...30).map { "Line \($0) of the probe long note, here to give the list some scroll." }.joined(separator: "\n"))
         longNoteID = longNote.id
-        _ = store.createNote(in: folder.id, body: "Probe plain note\nA short ordinary note.")
+        let plain = store.createNote(in: folder.id,
+                                     body: "Probe plain note\nA short ordinary note.\nBrand colour: #3F6EA5 steel")
+        plainNoteID = plain.id
         // Fixtures for the wider captures: an empty folder (empty-state
         // shot) and a trashed note (Trash shot).
         let empty = store.createFolder(name: "Probe Empty")
@@ -132,6 +135,28 @@ enum Probe {
                   longCard?.readMoreButton.title.contains("more line") == true
                     && longCard?.capFadeView.isHidden == false,
                   "title: \(longCard?.readMoreButton.title ?? "long-note card not found")")
+            // Capture bundle (v0.8.0): the plain note's seeded hex
+            // code must reach the layout manager as a drawn swatch,
+            // in the app's own steel.
+            let plainCard = plainNoteID.flatMap { id in
+                allCards(in: root).first(where: { $0.noteID == id })
+            }
+            var swatchFound = false
+            if let plainCard = plainCard {
+                for sub in plainCard.subviews {
+                    if let scroll = sub as? NSScrollView,
+                       let textView = scroll.documentView as? NoteTextView,
+                       let swatches = textView.snLayoutManager?.colorSwatches {
+                        swatchFound = swatches.contains {
+                            abs($0.red - 63.0 / 255) < 0.01
+                                && abs($0.green - 110.0 / 255) < 0.01
+                                && abs($0.blue - 165.0 / 255) < 0.01
+                        }
+                    }
+                }
+            }
+            check("colour swatch renders for the seeded hex code", swatchFound,
+                  "plain card found: \(plainCard != nil)")
             expandedCardHeight = card.frame.height
             // The card can sit below the list's visible viewport (the
             // first probe run clicked at window coordinates that landed

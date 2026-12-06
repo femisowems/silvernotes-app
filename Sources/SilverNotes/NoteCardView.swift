@@ -88,6 +88,9 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
     private var shareButton: NSButton!
     private var trashButton: NSButton!
     private var unfoldButton: NSButton!
+    /// Kept so the panel's ⇧⌘M can open this card's gear menu
+    /// without a click (v0.8.0).
+    private var gearButton: NSButton!
     private let footerRule = NSView()
     private var textHeightConstraint: NSLayoutConstraint!
     private var progressHeightConstraint: NSLayoutConstraint!
@@ -631,7 +634,7 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
         aaButton.heightAnchor.constraint(equalToConstant: 23).isActive = true
 
         pinButton = footerButton(symbol: "pin", tip: "Pin note (⌥⌘P)", action: #selector(togglePin))
-        let gearButton = footerButton(symbol: "gearshape", tip: "Note options", action: #selector(showGearMenu(_:)))
+        gearButton = footerButton(symbol: "gearshape", tip: "Note options", action: #selector(showGearMenu(_:)))
         shareButton = footerButton(symbol: "square.and.arrow.up", tip: "Share", action: #selector(shareNote(_:)))
         trashButton = footerButton(symbol: "trash", tip: "Move to Trash", action: #selector(trashNote))
         // Folded cards swap share/trash for an unfold chevron
@@ -1411,8 +1414,83 @@ final class NoteCardView: NSView, NSTextViewDelegate, NSDraggingSource {
                         },
                         onClearCompletedTasks: { [weak self] in self?.clearCompletedTasks() },
                         onExport: { [weak self] in self?.exportNote() },
+                        folders: isTrashMode ? [] : store.folders.map {
+                            GearMenu.FolderItem(id: $0.id, name: $0.name, color: $0.color)
+                        },
+                        currentFolderID: folderID,
+                        recentFolderIDs: Preferences.recentMoveFolderIDs,
+                        onMove: isTrashMode ? nil : { [weak self] targetID in
+                            guard let self = self else { return }
+                            self.store.moveNote(id: self.noteID, to: targetID)
+                            Preferences.recordMove(to: targetID)
+                        },
+                        onNewFolder: isTrashMode ? nil : { [weak self] in self?.createFolderAndMove() },
+                        onExportImage: isTrashMode ? nil : { [weak self] in self?.exportNoteAsImage() },
                         onDismiss: { [weak self] in self?.setMenuHighlight(false) }
                       ))
+    }
+
+    /// Opens this card's gear menu from the keyboard (the panel's
+    /// ⇧⌘M, v0.8.0) — the same menu the gear button shows, anchored
+    /// to that button.
+    func openGearMenu() {
+        showGearMenu(gearButton)
+    }
+
+    /// The Move to Folder page's New Folder… escape: name a folder,
+    /// create it, and file this note into it.
+    private func createFolderAndMove() {
+        let alert = NSAlert()
+        alert.messageText = "New Folder"
+        alert.informativeText = "Name the new folder — this note moves into it."
+        alert.addButton(withTitle: "Create and Move")
+        alert.addButton(withTitle: "Cancel")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        field.placeholderString = "Folder name"
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        PanelController.shared.beginChildInteraction()
+        let response = alert.runModal()
+        PanelController.shared.endChildInteraction()
+        guard response == .alertFirstButtonReturn else { return }
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        let folder = store.createFolder(name: name)
+        store.moveNote(id: noteID, to: folder.id)
+        Preferences.recordMove(to: folder.id)
+    }
+
+    /// Renders this note's card to a PNG (v0.8.0): a fresh card for
+    /// the same note, laid out off-screen at this card's width and
+    /// its full expanded (or folded) height, snapshotted with the
+    /// same view-rendering the CI probe uses — no screen recording,
+    /// no window ever shown.
+    @objc private func exportNoteAsImage() {
+        guard let note = store.note(id: noteID) else { return }
+        let width = max(bounds.width, 300)
+        let card = NoteCardView(note: note)
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: width, height: 200),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = card
+        card.frame = NSRect(x: 0, y: 0, width: width, height: 200)
+        card.layoutSubtreeIfNeeded()
+        let height = max(ceil(card.fittingSize.height), 60)
+        window.setContentSize(NSSize(width: width, height: height))
+        card.frame = NSRect(x: 0, y: 0, width: width, height: height)
+        card.layoutSubtreeIfNeeded()
+        guard let rep = card.bitmapImageRepForCachingDisplay(in: card.bounds) else { return }
+        card.cacheDisplay(in: card.bounds, to: rep)
+        guard let png = rep.representation(using: .png, properties: [:]) else { return }
+
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = note.title + ".png"
+        panel.allowedContentTypes = [.png]
+        PanelController.shared.beginChildInteraction()
+        panel.begin { result in
+            PanelController.shared.endChildInteraction()
+            guard result == .OK, let url = panel.url else { return }
+            try? png.write(to: url)
+        }
     }
 
     /// The folded card's unfold chevron (rubric §2 A5) needs an

@@ -7,7 +7,7 @@
 <p align="center"><strong>Notes that live at the edge of your screen — one gesture away, never in your way.</strong></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.7.6-e4572e.svg" alt="Latest version">
+  <img src="https://img.shields.io/badge/version-v0.8.0-e4572e.svg" alt="Latest version">
   <img src="https://img.shields.io/badge/macOS-13%2B-silver" alt="macOS 13 or later">
   <img src="https://img.shields.io/badge/Swift-AppKit-orange" alt="Swift and AppKit">
   <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No dependencies">
@@ -109,6 +109,11 @@ nothing ever leaves the machine.
   Carbon hot-key API, so there is **no Accessibility permission prompt**.
   If another app already owns the combo, the failure is logged instead of
   failing silently.
+- **Capture hotkeys (v0.8.0)** — the show/hide combo is joined by a
+  configurable family in Settings → Shortcuts: new note (⌃⌥⌘N), new note
+  from clipboard (⌃⌥⌘V — files, images, or text), search notes (⌃⌥⌘F),
+  pin panel open (⌃⌥⌘P), and change side (⌃⌥⌘←). Click a pill and type a
+  new combo; it is live immediately.
 - **Click the sliver** — the thin strip at the docked edge, mid-height.
 - **Menu-bar icon** — left-click toggles the panel; right-click opens a
   menu (New Note, Hot Side toggle, dock side, Settings, About, Quit).
@@ -160,7 +165,10 @@ nothing ever leaves the machine.
   gear menu, timestamp, share (`NSSharingServicePicker`), trash.
 - **Gear menu** — Pin (⌥⌘P), Fold (⌥⌘⏎), Color (7 swatches + Default),
   Mode (Standard ⌥⌘1 / Plain Text ⌥⌘2 / Code ⌥⌘3), Clear Completed
-  Tasks, Export Note as Markdown.
+  Tasks, Export Note as Markdown, Export Note as Image (PNG).
+- **Move to Folder (⇧⌘M, v0.8.0)** — the gear menu's folder page files
+  the note into any folder, recent folders first, or a new folder made
+  on the spot.
 - **Panel shortcuts** ⌥⌘P / ⌥⌘⏎ / ⌥⌘1–3 act on the card you most
   recently edited.
 
@@ -189,6 +197,13 @@ nothing ever leaves the machine.
   Checklist, Inline Code — every action implemented as a source
   edit, so nothing the toolbar does can be erased by the next
   render pass.
+- **⌘K links, ⌘-click copies (v0.8.0)** — ⌘K links the selection,
+  pairing it with a URL on the clipboard when there is one; ⌘-click
+  on a code span, link, quote, or highlight copies that construct.
+- **Colour codes (v0.8.0)** — `#rrggbb` (and `#rgb`) codes in a note
+  draw a live swatch dot after the code; clicking it copies the code
+  as hex, `rgb()`, or `NSColor` (Settings → Editor). Codes inside
+  code spans or fenced blocks stay literal.
 - **IME-safe** — rendering suspends while composed (marked) text is
   active and re-applies on commit. Non-negotiable for CJK input.
 - **Paste is always plain text** — what lands is the text you copied,

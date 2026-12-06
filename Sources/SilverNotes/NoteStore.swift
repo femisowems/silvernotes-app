@@ -403,6 +403,26 @@ final class NoteStore {
         save(); onStructuralChange?()
     }
 
+    /// Moves a note to another folder (v0.8.0, the gear menu's Move
+    /// to Folder page). The note lands at the END of the target
+    /// folder's manual order — its sortIndex becomes the folder's
+    /// current maximum + 1 — so the move reads as deliberate filing,
+    /// not a shuffle. A move to the folder it already lives in (or a
+    /// folder that doesn't exist) is a no-op.
+    func moveNote(id: UUID, to folderID: UUID) {
+        guard let i = data.notes.firstIndex(where: { $0.id == id }),
+              data.notes[i].folderID != folderID,
+              folder(id: folderID) != nil else { return }
+        let maxIndex = data.notes
+            .filter { $0.folderID == folderID && $0.deletedAt == nil }
+            .map { $0.sortIndex }
+            .max() ?? 0
+        data.notes[i].folderID = folderID
+        data.notes[i].sortIndex = maxIndex + 1
+        data.notes[i].updatedAt = Date()
+        save(); onStructuralChange?()
+    }
+
     func toggleNotePin(id: UUID) {
         guard let i = data.notes.firstIndex(where: { $0.id == id }) else { return }
         data.notes[i].isPinned.toggle()
