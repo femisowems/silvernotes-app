@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import ServiceManagement
 
 /// Settings window for SilverNotes (audit 4.45): a sidebar window with
@@ -478,6 +479,20 @@ final class SettingsController: NSObject, NSWindowDelegate {
         pane.addSubview(fontSizeLabel)
         let note = paneLabel("Also adjustable in the panel with ⌘+ and ⌘−.", in: pane, y: 306, x: 26)
         note.textColor = SNTheme.secondaryText
+
+        // Colour codes (v0.8.0): #rrggbb swatches + the format a
+        // swatch click copies in.
+        paneSectionLabel("Colour Codes", in: pane, y: 262)
+        paneGroup(in: pane, y: 176, height: 80)
+        let swatches = paneCheckbox("Show colour swatches for #rrggbb codes",
+                                    in: pane, y: 218, action: #selector(colorSwatchesChanged(_:)))
+        swatches.state = Preferences.showColorSwatches ? .on : .off
+        _ = paneLabel("Copy format:", in: pane, y: 190, x: 26)
+        let format = paneSegmented(labels: ["#rrggbb", "rgb()", "NSColor"],
+                                   selected: ColorCopyFormat.allCases.firstIndex(of: Preferences.colorCopyFormat) ?? 0,
+                                   frame: NSRect(x: 120, y: 186, width: 220, height: 24),
+                                   action: #selector(colorFormatChanged(_:)))
+        pane.addSubview(format)
         return pane
     }
 
@@ -512,33 +527,40 @@ final class SettingsController: NSObject, NSWindowDelegate {
         let pane = NSView(frame: frame)
         paneTitle("Shortcuts", in: pane)
 
-        paneSectionLabel("Reference", in: pane, y: 402)
-        paneGroup(in: pane, y: 20, height: 376)
+        // Global capture shortcuts (v0.8.0): recorder pills — click
+        // one and type a new combo; ⌫ clears it. They fire from any
+        // app, panel hidden or not.
+        paneSectionLabel("Global Shortcuts", in: pane, y: 402)
+        paneGroup(in: pane, y: 258, height: 138)
+        for (index, action) in CaptureAction.allCases.enumerated() {
+            let y = 366 - CGFloat(index * 19)
+            _ = paneLabel(action.title, in: pane, y: y + 2, x: 26)
+            let recorder = KeyRecorderButton(action: action)
+            recorder.frame = NSRect(x: 238, y: y, width: 120, height: 21)
+            pane.addSubview(recorder)
+        }
+
+        paneSectionLabel("Reference", in: pane, y: 222)
+        paneGroup(in: pane, y: 16, height: 198)
         let lines = """
-        Control + Option + Command + Space — show / hide the panel
+        ⌘F — search · ⌘N — new note (in the panel)
         Esc — close the toolbar, then the panel
         ⌘+ / ⌘− — body text size up / down
-        ⌘F — search
-        ⌘N — new note
 
         On the active note card:
-        ⌥⌘P — pin / unpin the note
-        ⌥⌘⏎ — fold / unfold the note
-        ⌥⌘1 / ⌥⌘2 / ⌥⌘3 — Standard / Plain Text / Code mode
-        Double-click a card's bottom strip — fold / unfold
-        Press and hold a card's bottom strip, then drag — reorder
-
-        In Compact density:
-        ↑ / ↓ — move between rows
-        ⏎ — open the selected row into its card
-        Return in the capture field — file the note
+        ⌥⌘P — pin · ⌥⌘⏎ — fold · ⇧⌘M — move to folder
+        ⌥⌘1 / ⌥⌘2 / ⌥⌘3 — Standard / Plain Text / Code
+        ⌘K — link selected text · ⌘-click — quick copy
+        Double-click the bottom strip — fold / unfold
+        Hold the bottom strip and drag — reorder notes
+        ↑ / ↓ + ⏎ — Compact density navigation
         """
         let field = NSTextField(labelWithString: lines)
         field.font = NSFont.systemFont(ofSize: 12)
         field.textColor = SNTheme.primaryText
         field.maximumNumberOfLines = 0
         field.lineBreakMode = .byWordWrapping
-        field.frame = NSRect(x: 26, y: 32, width: 332, height: 352)
+        field.frame = NSRect(x: 26, y: 24, width: 332, height: 182)
         pane.addSubview(field)
         return pane
     }
@@ -621,6 +643,17 @@ final class SettingsController: NSObject, NSWindowDelegate {
     @objc private func markupChanged(_ sender: NSButton) {
         UserDefaults.standard.set(sender.state == .on, forKey: Preferences.showMarkupKey)
         PanelController.shared.contentController.reload()
+    }
+
+    @objc private func colorSwatchesChanged(_ sender: NSButton) {
+        Preferences.showColorSwatches = sender.state == .on
+        PanelController.shared.contentController.reload()
+    }
+
+    @objc private func colorFormatChanged(_ sender: NSSegmentedControl) {
+        let formats = ColorCopyFormat.allCases
+        guard sender.selectedSegment >= 0, sender.selectedSegment < formats.count else { return }
+        Preferences.colorCopyFormat = formats[sender.selectedSegment]
     }
 
     @objc private func fontSizeChanged(_ sender: NSStepper) {
@@ -760,5 +793,87 @@ private final class ThemedBackgroundView: NSView {
         bakeWithOwnAppearance {
             layer?.backgroundColor = surfaceColor?.cgColor
         }
+    }
+}
+
+/// A recorder pill for one global capture shortcut (v0.8.0): shows
+/// the current combo; click it and type a new one (⌃, ⌥, or ⌘ must
+/// be in it); ⌫ clears the shortcut; ⎋ cancels. Changes register
+/// with the HotKeyManager immediately — no restart, no relaunch.
+private final class KeyRecorderButton: NSButton {
+
+    private let captureAction: CaptureAction
+    private var recording = false
+
+    init(action: CaptureAction) {
+        self.captureAction = action
+        super.init(frame: .zero)
+        bezelStyle = .rounded
+        font = NSFont.systemFont(ofSize: 11.5)
+        refreshTitle()
+    }
+
+    required init?(coder: NSCoder) {
+        // Recorders are only ever built in code.
+        self.captureAction = .togglePanel
+        super.init(coder: coder)
+    }
+
+    private func refreshTitle() {
+        if recording {
+            title = "Type a shortcut…"
+            bezelColor = SNTheme.accent
+        } else {
+            title = Preferences.captureShortcut(for: captureAction)
+                .map { ShortcutFormatter.string(for: $0) } ?? "None"
+            bezelColor = nil
+        }
+    }
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        recording = true
+        refreshTitle()
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 { // ⎋ cancels
+            stopRecording()
+            return
+        }
+        if event.keyCode == 51 || event.keyCode == 117 { // ⌫ / ⌦ clears
+            Preferences.setCaptureShortcut(nil, for: captureAction)
+            HotKeyManager.shared.registerAll()
+            stopRecording()
+            return
+        }
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        // A global shortcut needs a real modifier, or it would eat
+        // ordinary typing system-wide. Keep listening until one
+        // arrives with the key.
+        guard flags.contains(.command) || flags.contains(.option) || flags.contains(.control) else { return }
+        var carbon: UInt32 = 0
+        if flags.contains(.command) { carbon |= UInt32(cmdKey) }
+        if flags.contains(.option) { carbon |= UInt32(optionKey) }
+        if flags.contains(.control) { carbon |= UInt32(controlKey) }
+        if flags.contains(.shift) { carbon |= UInt32(shiftKey) }
+        Preferences.setCaptureShortcut(KeyShortcut(keyCode: UInt32(event.keyCode), modifiers: carbon),
+                                       for: captureAction)
+        HotKeyManager.shared.registerAll()
+        stopRecording()
+    }
+
+    private func stopRecording() {
+        recording = false
+        refreshTitle()
+        window?.makeFirstResponder(nil)
+    }
+
+    override func resignFirstResponder() -> Bool {
+        recording = false
+        refreshTitle()
+        return super.resignFirstResponder()
     }
 }

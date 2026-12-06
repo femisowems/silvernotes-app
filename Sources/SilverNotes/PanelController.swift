@@ -96,8 +96,8 @@ final class PanelController: NSObject {
             print("SilverNotes: setUp — screen \(screen.frame), sliver frame \(sliver.frame)")
         }
         installMonitors()
-        HotKeyManager.shared.onToggle = { [weak self] in self?.toggle() }
-        HotKeyManager.shared.register()
+        HotKeyManager.shared.onAction = { [weak self] action in self?.handleCaptureAction(action) }
+        HotKeyManager.shared.registerAll()
 
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(sessionDidResignActive),
@@ -368,6 +368,36 @@ final class PanelController: NSObject {
         ensureSetUp()
         show()
         contentController.createNoteAndFocus()
+    }
+
+    /// The global capture shortcuts (v0.8.0): each one works while
+    /// the panel is hidden — capture without switching apps first.
+    /// Pin and side are preference flips the panel's own machinery
+    /// already reads live (auto-hide consults panelPinned on every
+    /// decision; sideDidChange re-docks), so they need no show.
+    private func handleCaptureAction(_ action: CaptureAction) {
+        switch action {
+        case .togglePanel:
+            toggle()
+        case .newNote:
+            createNoteShortcut()
+        case .fromClipboard:
+            ensureSetUp()
+            show()
+            contentController.createNoteFromClipboard()
+        case .search:
+            ensureSetUp()
+            show()
+            contentController.beginSearch()
+        case .pinPanel:
+            Preferences.panelPinned.toggle()
+        case .changeSide:
+            ensureSetUp()
+            guard let screen = targetScreen() ?? NSScreen.main else { return }
+            let current = Preferences.effectivePanelSide(for: screen)
+            Preferences.setPanelSide(current == .right ? .left : .right, for: screen)
+            sideDidChange()
+        }
     }
 
     // MARK: Auto-hide allow-list

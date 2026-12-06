@@ -6,10 +6,19 @@ import AppKit
 /// section labels in the tertiary grey, accent checkmarks, 11.5 pt
 /// shortcut text, an accent hover wash, and a 140 ms appear animation
 /// (scale 0.97 → 1 + fade). Items: Pin ⌥⌘P, Fold ⌥⌘⏎, Duplicate
-/// (when a handler is supplied), the COLOUR swatch row, MODE
-/// Standard/Plain/Code ⌥⌘1/2/3, Clear Completed Tasks, Export Note
-/// as Markdown….
+/// (when a handler is supplied), Move to Folder ⇧⌘M (when a handler
+/// is supplied; swaps the menu to its folder page), the COLOUR
+/// swatch row, MODE Standard/Plain/Code ⌥⌘1/2/3, Clear Completed
+/// Tasks, Export Note as Markdown…, Export Note as Image… (when a
+/// handler is supplied).
 final class GearMenu: NSObject {
+
+    /// One folder as the Move to Folder page lists it.
+    struct FolderItem {
+        let id: UUID
+        let name: String
+        let color: NoteColorToken
+    }
 
     struct Actions {
         var onPin: () -> Void
@@ -22,6 +31,16 @@ final class GearMenu: NSObject {
         var onMode: (NoteMode) -> Void
         var onClearCompletedTasks: () -> Void
         var onExport: () -> Void
+        /// Move to Folder (v0.8.0): the folder page is built when
+        /// onMove is supplied. `folders` is every folder in store
+        /// order; `recentFolderIDs` leads the page.
+        var folders: [FolderItem] = []
+        var currentFolderID: UUID? = nil
+        var recentFolderIDs: [UUID] = []
+        var onMove: ((UUID) -> Void)? = nil
+        var onNewFolder: (() -> Void)? = nil
+        /// Export Note as Image… (v0.8.0): row shown when supplied.
+        var onExportImage: (() -> Void)? = nil
         /// Called on EVERY dismissal (action chosen, click-away, Esc,
         /// replaced by another menu) — the card uses it to drop the
         /// owner highlight it shows while its menu is open.
@@ -36,6 +55,16 @@ final class GearMenu: NSObject {
     private var localClickMonitor: Any?
     private var localKeyMonitor: Any?
     private var isOpen = false
+
+    // Page-swap state (v0.8.0): the menu's two pages are rebuilt into
+    // the same stack, and the panel refits around whichever is shown.
+    private weak var anchorView: NSView?
+    private var menuContent: NSView?
+    private var menuStack: NSStackView?
+    private var shownIsPinned = false
+    private var shownIsFolded = false
+    private var shownColor: NoteColorToken = .none
+    private var shownMode: NoteMode = .standard
 
     static func show(relativeTo anchor: NSView,
                      isPinned: Bool, isFolded: Bool,
@@ -58,6 +87,11 @@ final class GearMenu: NSObject {
         dismiss(runAction: nil)
         self.actions = actions
         self.dismissCallback = actions.onDismiss
+        self.anchorView = anchor
+        self.shownIsPinned = isPinned
+        self.shownIsFolded = isFolded
+        self.shownColor = color
+        self.shownMode = mode
 
         let content = NSView()
         content.wantsLayer = true
@@ -83,76 +117,10 @@ final class GearMenu: NSObject {
             stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -5),
             stack.widthAnchor.constraint(equalToConstant: 208),
         ])
+        self.menuContent = content
+        self.menuStack = stack
 
-        func row(_ title: String, checked: Bool, shortcut: String?, action: @escaping () -> Void) {
-            let item = GearMenuRowView(title: title, checked: checked, shortcut: shortcut)
-            item.onClick = { [weak self] in self?.dismiss(runAction: action) }
-            stack.addArrangedSubview(item)
-            item.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        }
-        func separator() {
-            // The package's separator carries its 5 pt margin on both
-            // sides (rubric §1.11). NSStackView only sets custom
-            // spacing AFTER a view, so the top margin is applied to
-            // the preceding row here; the bottom one is set after the
-            // line itself, below.
-            if let previous = stack.arrangedSubviews.last {
-                stack.setCustomSpacing(5, after: previous)
-            }
-            let line = NSView()
-            line.wantsLayer = true
-            line.layer?.backgroundColor = SNTheme.gearMenuSeparator.cgColor
-            line.translatesAutoresizingMaskIntoConstraints = false
-            stack.addArrangedSubview(line)
-            NSLayoutConstraint.activate([
-                line.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -16),
-                line.heightAnchor.constraint(equalToConstant: 1),
-            ])
-            // Separators carry the package's vertical rhythm via the
-            // stack's custom spacing after them. (The stack left-aligns
-            // the line; its width above insets the right side to match.)
-            stack.setCustomSpacing(5, after: line)
-        }
-        func sectionLabel(_ title: String) {
-            let label = NSTextField(labelWithString: "")
-            label.attributedStringValue = NSAttributedString(
-                string: title.uppercased(),
-                attributes: [.font: NSFont.systemFont(ofSize: 10.5, weight: .bold),
-                             .foregroundColor: SNTheme.tertiaryText,
-                             .kern: 0.63])
-            label.translatesAutoresizingMaskIntoConstraints = false
-            let padded = NSView()
-            padded.translatesAutoresizingMaskIntoConstraints = false
-            padded.addSubview(label)
-            NSLayoutConstraint.activate([
-                label.leadingAnchor.constraint(equalTo: padded.leadingAnchor, constant: 8),
-                label.topAnchor.constraint(equalTo: padded.topAnchor, constant: 4),
-                label.bottomAnchor.constraint(equalTo: padded.bottomAnchor, constant: -2),
-            ])
-            stack.addArrangedSubview(padded)
-            padded.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        }
-
-        row("Pin", checked: isPinned, shortcut: "⌥⌘P") { [weak self] in self?.actions?.onPin() }
-        row("Fold", checked: isFolded, shortcut: "⌥⌘⏎") { [weak self] in self?.actions?.onFold() }
-        if actions.onDuplicate != nil {
-            row("Duplicate", checked: false, shortcut: nil) { [weak self] in self?.actions?.onDuplicate?() }
-        }
-        separator()
-        sectionLabel("Colour")
-        stack.addArrangedSubview(swatchRow(active: color))
-        separator()
-        sectionLabel("Mode")
-        let modeTitles: [NoteMode: String] = [.standard: "Standard", .plain: "Plain Text", .code: "Code"]
-        for (index, noteMode) in NoteMode.allCases.enumerated() {
-            row(modeTitles[noteMode] ?? noteMode.displayName,
-                checked: mode == noteMode,
-                shortcut: "⌥⌘\(index + 1)") { [weak self] in self?.actions?.onMode(noteMode) }
-        }
-        separator()
-        row("Clear Completed Tasks", checked: false, shortcut: nil) { [weak self] in self?.actions?.onClearCompletedTasks() }
-        row("Export Note as Markdown…", checked: false, shortcut: nil) { [weak self] in self?.actions?.onExport() }
-
+        buildMainPage()
         content.layoutSubtreeIfNeeded()
         let size = NSSize(width: 218, height: content.fittingSize.height)
 
@@ -211,6 +179,155 @@ final class GearMenu: NSObject {
             }
             return event
         }
+    }
+
+    // MARK: Page builders
+
+    private func clearStack() {
+        guard let stack = menuStack else { return }
+        for view in stack.arrangedSubviews {
+            stack.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+    }
+
+    private func addRow(_ title: String, checked: Bool, shortcut: String?,
+                        dotColor: NoteColorToken? = nil,
+                        action: @escaping () -> Void) {
+        guard let stack = menuStack else { return }
+        let item = GearMenuRowView(title: title, checked: checked, shortcut: shortcut, dotColor: dotColor)
+        item.onClick = { [weak self] in self?.dismiss(runAction: action) }
+        stack.addArrangedSubview(item)
+        item.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+    }
+
+    /// A row that does NOT dismiss the menu (the Move to Folder row,
+    /// which swaps the page instead of choosing an action).
+    private func addPageRow(_ title: String, shortcut: String?, action: @escaping () -> Void) {
+        guard let stack = menuStack else { return }
+        let item = GearMenuRowView(title: title, checked: false, shortcut: shortcut)
+        item.onClick = action
+        stack.addArrangedSubview(item)
+        item.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+    }
+
+    private func addSeparator() {
+        guard let stack = menuStack else { return }
+        // The package's separator carries its 5 pt margin on both
+        // sides (rubric §1.11). NSStackView only sets custom
+        // spacing AFTER a view, so the top margin is applied to
+        // the preceding row here; the bottom one is set after the
+        // line itself, below.
+        if let previous = stack.arrangedSubviews.last {
+            stack.setCustomSpacing(5, after: previous)
+        }
+        let line = NSView()
+        line.wantsLayer = true
+        line.layer?.backgroundColor = SNTheme.gearMenuSeparator.cgColor
+        line.translatesAutoresizingMaskIntoConstraints = false
+        stack.addArrangedSubview(line)
+        NSLayoutConstraint.activate([
+            line.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -16),
+            line.heightAnchor.constraint(equalToConstant: 1),
+        ])
+        // Separators carry the package's vertical rhythm via the
+        // stack's custom spacing after them. (The stack left-aligns
+        // the line; its width above insets the right side to match.)
+        stack.setCustomSpacing(5, after: line)
+    }
+
+    private func addSectionLabel(_ title: String) {
+        guard let stack = menuStack else { return }
+        let label = NSTextField(labelWithString: "")
+        label.attributedStringValue = NSAttributedString(
+            string: title.uppercased(),
+            attributes: [.font: NSFont.systemFont(ofSize: 10.5, weight: .bold),
+                         .foregroundColor: SNTheme.tertiaryText,
+                         .kern: 0.63])
+        label.translatesAutoresizingMaskIntoConstraints = false
+        let padded = NSView()
+        padded.translatesAutoresizingMaskIntoConstraints = false
+        padded.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: padded.leadingAnchor, constant: 8),
+            label.topAnchor.constraint(equalTo: padded.topAnchor, constant: 4),
+            label.bottomAnchor.constraint(equalTo: padded.bottomAnchor, constant: -2),
+        ])
+        stack.addArrangedSubview(padded)
+        padded.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+    }
+
+    private func buildMainPage() {
+        guard let stack = menuStack else { return }
+        clearStack()
+        addRow("Pin", checked: shownIsPinned, shortcut: "⌥⌘P") { [weak self] in self?.actions?.onPin() }
+        addRow("Fold", checked: shownIsFolded, shortcut: "⌥⌘⏎") { [weak self] in self?.actions?.onFold() }
+        if actions?.onDuplicate != nil {
+            addRow("Duplicate", checked: false, shortcut: nil) { [weak self] in self?.actions?.onDuplicate?() }
+        }
+        if actions?.onMove != nil {
+            addPageRow("Move to Folder", shortcut: "⇧⌘M") { [weak self] in self?.buildFoldersPage() }
+        }
+        addSeparator()
+        addSectionLabel("Colour")
+        stack.addArrangedSubview(swatchRow(active: shownColor))
+        addSeparator()
+        addSectionLabel("Mode")
+        let modeTitles: [NoteMode: String] = [.standard: "Standard", .plain: "Plain Text", .code: "Code"]
+        for (index, noteMode) in NoteMode.allCases.enumerated() {
+            addRow(modeTitles[noteMode] ?? noteMode.displayName,
+                   checked: shownMode == noteMode,
+                   shortcut: "⌥⌘\(index + 1)") { [weak self] in self?.actions?.onMode(noteMode) }
+        }
+        addSeparator()
+        addRow("Clear Completed Tasks", checked: false, shortcut: nil) { [weak self] in self?.actions?.onClearCompletedTasks() }
+        addRow("Export Note as Markdown…", checked: false, shortcut: nil) { [weak self] in self?.actions?.onExport() }
+        if actions?.onExportImage != nil {
+            addRow("Export Note as Image…", checked: false, shortcut: nil) { [weak self] in self?.actions?.onExportImage?() }
+        }
+        refitPanel()
+    }
+
+    /// The Move to Folder page (v0.8.0): recent folders first, then
+    /// every folder in store order, the current one checked, and a
+    /// New Folder… escape at the bottom.
+    private func buildFoldersPage() {
+        guard let actions = actions else { return }
+        clearStack()
+        addPageRow("‹  Move to Folder", shortcut: nil) { [weak self] in self?.buildMainPage() }
+        addSeparator()
+        let byID = Dictionary(uniqueKeysWithValues: actions.folders.map { ($0.id, $0) })
+        let recents = actions.recentFolderIDs
+            .filter { $0 != actions.currentFolderID }
+            .compactMap { byID[$0] }
+            .prefix(3)
+        if !recents.isEmpty {
+            addSectionLabel("Recent")
+            for folder in recents { addFolderRow(folder) }
+            addSectionLabel("All Folders")
+        }
+        for folder in actions.folders { addFolderRow(folder) }
+        if actions.onNewFolder != nil {
+            addSeparator()
+            addRow("New Folder…", checked: false, shortcut: nil) { [weak self] in self?.actions?.onNewFolder?() }
+        }
+        refitPanel()
+    }
+
+    private func addFolderRow(_ folder: FolderItem) {
+        let isCurrent = folder.id == actions?.currentFolderID
+        addRow(folder.name, checked: isCurrent, shortcut: nil, dotColor: folder.color) { [weak self] in
+            self?.actions?.onMove?(folder.id)
+        }
+    }
+
+    /// Recomputes the panel's frame around a swapped page, keeping
+    /// the same anchor-relative placement the menu opened with.
+    private func refitPanel() {
+        guard let panel = panel, let content = menuContent, let anchor = anchorView else { return }
+        content.layoutSubtreeIfNeeded()
+        let size = NSSize(width: 218, height: content.fittingSize.height)
+        position(panel, size: size, relativeTo: anchor)
     }
 
     /// Below the anchor button, flipped above it when the PANEL's
@@ -292,6 +409,9 @@ final class GearMenu: NSObject {
         if let monitor = localKeyMonitor { NSEvent.removeMonitor(monitor); localKeyMonitor = nil }
         panel?.orderOut(nil)
         panel = nil
+        menuContent = nil
+        menuStack = nil
+        anchorView = nil
         let onDismiss = dismissCallback
         dismissCallback = nil
         onDismiss?()
@@ -305,35 +425,61 @@ final class GearMenu: NSObject {
     }
 }
 
-/// One clickable row of the custom gear menu: accent check slot, title,
+/// One clickable row of the custom gear menu: accent check slot (or
+/// a folder colour dot, on the Move to Folder page), title,
 /// right-aligned shortcut, accent hover wash.
 private final class GearMenuRowView: NSView {
     var onClick: (() -> Void)?
 
-    init(title: String, checked: Bool, shortcut: String?) {
+    init(title: String, checked: Bool, shortcut: String?, dotColor: NoteColorToken? = nil) {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = 6
         translatesAutoresizingMaskIntoConstraints = false
 
-        let check = NSTextField(labelWithString: checked ? "✓" : "")
-        check.font = NSFont.systemFont(ofSize: 12.5, weight: .heavy)
-        check.textColor = SNTheme.accent
-        check.translatesAutoresizingMaskIntoConstraints = false
+        let leading: NSView
+        if let dotColor = dotColor {
+            // Folder row (v0.8.0): the folder's colour as a 10 pt dot
+            // centred in the check slot; the current folder's title
+            // goes semibold (set below).
+            let slot = NSView()
+            slot.translatesAutoresizingMaskIntoConstraints = false
+            let dot = NSView()
+            dot.wantsLayer = true
+            dot.layer?.cornerRadius = 5
+            dot.layer?.backgroundColor = SNTheme.swatch(for: dotColor).cgColor
+            dot.layer?.borderWidth = 1
+            dot.layer?.borderColor = SNTheme.swatchBorder.cgColor
+            dot.translatesAutoresizingMaskIntoConstraints = false
+            slot.addSubview(dot)
+            NSLayoutConstraint.activate([
+                dot.widthAnchor.constraint(equalToConstant: 10),
+                dot.heightAnchor.constraint(equalToConstant: 10),
+                dot.centerXAnchor.constraint(equalTo: slot.centerXAnchor),
+                dot.centerYAnchor.constraint(equalTo: slot.centerYAnchor),
+            ])
+            leading = slot
+        } else {
+            let check = NSTextField(labelWithString: checked ? "✓" : "")
+            check.font = NSFont.systemFont(ofSize: 12.5, weight: .heavy)
+            check.textColor = SNTheme.accent
+            check.translatesAutoresizingMaskIntoConstraints = false
+            leading = check
+        }
 
         let titleLabel = NSTextField(labelWithString: title)
-        titleLabel.font = NSFont.systemFont(ofSize: 12.5)
+        titleLabel.font = NSFont.systemFont(ofSize: 12.5, weight: dotColor != nil && checked ? .semibold : .regular)
         titleLabel.textColor = SNTheme.gearMenuText
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        addSubview(check)
+        addSubview(leading)
         addSubview(titleLabel)
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: 26),
-            check.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            check.centerYAnchor.constraint(equalTo: centerYAnchor),
-            check.widthAnchor.constraint(equalToConstant: 14),
-            titleLabel.leadingAnchor.constraint(equalTo: check.trailingAnchor, constant: 8),
+            leading.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            leading.centerYAnchor.constraint(equalTo: centerYAnchor),
+            leading.widthAnchor.constraint(equalToConstant: 14),
+            titleLabel.leadingAnchor.constraint(equalTo: leading.trailingAnchor, constant: 8),
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         if let shortcut = shortcut {

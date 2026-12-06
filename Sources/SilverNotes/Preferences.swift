@@ -15,6 +15,10 @@ enum Preferences {
     static let colorStyleKey = "colorStyle"        // "fullCard" | "leftBar"
     static let sortModeKey = "sortMode"            // "manual" | "newest" | "title"
     static let appearanceOverrideKey = "appearanceOverride" // "system" | "light" | "dark"
+    static let captureShortcutsKey = "captureShortcuts" // [actionRaw: [keyCode, modifiers]]; keyCode -1 = none
+    static let showColorSwatchesKey = "showColorSwatches" // Bool: draw #rrggbb swatches
+    static let colorCopyFormatKey = "colorCopyFormat"     // ColorCopyFormat raw value
+    static let recentMoveFoldersKey = "recentMoveFolders" // [folder UUID strings], most recent first
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -28,6 +32,8 @@ enum Preferences {
             colorStyleKey: "fullCard",
             sortModeKey: "manual",
             appearanceOverrideKey: "system",
+            showColorSwatchesKey: true,
+            colorCopyFormatKey: ColorCopyFormat.hex.rawValue,
         ])
     }
 
@@ -135,6 +141,61 @@ enum Preferences {
     /// Called at launch and whenever the Settings control changes it.
     static func applyAppearanceOverride() {
         NSApp.appearance = appearanceOverride.nsAppearance
+    }
+
+    // MARK: Capture shortcuts (v0.8.0)
+
+    /// The effective global shortcut for an action: the user's
+    /// recorded override when one exists, the shipping default
+    /// otherwise, and nil when the user cleared the action's pill in
+    /// Settings (stored as keyCode -1).
+    static func captureShortcut(for action: CaptureAction) -> KeyShortcut? {
+        let stored = UserDefaults.standard.dictionary(forKey: captureShortcutsKey) as? [String: [Int]] ?? [:]
+        if let pair = stored[String(action.rawValue)], pair.count == 2 {
+            if pair[0] < 0 { return nil }
+            return KeyShortcut(keyCode: UInt32(pair[0]), modifiers: UInt32(pair[1]))
+        }
+        return action.defaultShortcut
+    }
+
+    /// Records a new shortcut for an action; nil clears it (the
+    /// action then has no global key until a new one is recorded).
+    static func setCaptureShortcut(_ shortcut: KeyShortcut?, for action: CaptureAction) {
+        var stored = UserDefaults.standard.dictionary(forKey: captureShortcutsKey) as? [String: [Int]] ?? [:]
+        if let shortcut = shortcut {
+            stored[String(action.rawValue)] = [Int(shortcut.keyCode), Int(shortcut.modifiers)]
+        } else {
+            stored[String(action.rawValue)] = [-1, 0]
+        }
+        UserDefaults.standard.set(stored, forKey: captureShortcutsKey)
+    }
+
+    // MARK: Colour codes (v0.8.0)
+
+    static var showColorSwatches: Bool {
+        get { UserDefaults.standard.bool(forKey: showColorSwatchesKey) }
+        set { UserDefaults.standard.set(newValue, forKey: showColorSwatchesKey) }
+    }
+
+    static var colorCopyFormat: ColorCopyFormat {
+        get { ColorCopyFormat(rawValue: UserDefaults.standard.string(forKey: colorCopyFormatKey) ?? ColorCopyFormat.hex.rawValue) ?? .hex }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: colorCopyFormatKey) }
+    }
+
+    // MARK: Move-to-folder recents (v0.8.0)
+
+    /// Folders the user most recently moved a note INTO, newest
+    /// first — the gear menu's Move to Folder page leads with these.
+    static var recentMoveFolderIDs: [UUID] {
+        let raw = UserDefaults.standard.stringArray(forKey: recentMoveFoldersKey) ?? []
+        return raw.compactMap { UUID(uuidString: $0) }
+    }
+
+    static func recordMove(to folderID: UUID) {
+        var ids = recentMoveFolderIDs.filter { $0 != folderID }
+        ids.insert(folderID, at: 0)
+        UserDefaults.standard.set(Array(ids.prefix(5)).map { $0.uuidString },
+                                  forKey: recentMoveFoldersKey)
     }
 }
 

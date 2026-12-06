@@ -71,6 +71,9 @@ final class NoteTextView: NSTextView {
     /// instead of once per property assignment plus once more explicitly.
     var suppressesRenderOnPropertyChange = false
     private(set) var taskMarkers: [TaskMarker] = []
+    /// Colour swatches from the latest render (v0.8.0), kept in step
+    /// with what the layout manager is drawing.
+    private(set) var colorSwatches: [ColorSwatch] = []
 
     /// Called when the user toggles a task checkbox by clicking it.
     var onTaskToggled: (() -> Void)?
@@ -84,6 +87,12 @@ final class NoteTextView: NSTextView {
         if event.modifierFlags.contains(.command), !event.modifierFlags.contains(.option),
            (event.keyCode == 36 || event.keyCode == 76),
            onCommandReturn?() == true {
+            return
+        }
+        // ⌘K — link the selection (v0.8.0). keyCode 40 is K on ANSI.
+        if event.modifierFlags.contains(.command), !event.modifierFlags.contains(.option),
+           !event.modifierFlags.contains(.shift), event.keyCode == 40 {
+            EditorActions.insertLinkSmart(self)
             return
         }
         super.keyDown(with: event)
@@ -171,12 +180,17 @@ final class NoteTextView: NSTextView {
         guard !hasMarkedText(), let storage = textStorage else { return }
         let result = MarkdownEngine.render(source: string, mode: mode, showMarkup: showMarkup)
         taskMarkers = result.tasks
+        colorSwatches = result.colorSwatches
         // Hand the draw-pass data to the layout manager: drawn ticks only
         // in Standard mode with markup hidden (with markup shown the
         // marker stays literal); highlight bands in Standard mode.
+        // Colour swatches follow the ticks' rule, plus the user's
+        // Settings → Editor toggle (v0.8.0).
         if let layoutManager = snLayoutManager {
             layoutManager.tickMarkers = (mode == .standard && !showMarkup) ? result.tasks : []
             layoutManager.highlightRanges = mode == .standard ? result.highlightRanges : []
+            layoutManager.colorSwatches = (mode == .standard && !showMarkup && Preferences.showColorSwatches)
+                ? result.colorSwatches : []
             layoutManager.invalidateDisplay(forCharacterRange: NSRange(location: 0, length: storage.length))
         }
         let selection = selectedRange()
@@ -229,12 +243,74 @@ final class NoteTextView: NSTextView {
         // (NoteCardView.focusEditor) still forces focus explicitly,
         // where no drag tracking is at stake.
         if let window = window, !window.isKeyWindow { window.makeKey() }
-        if event.clickCount == 1,
-           let marker = taskMarker(forClickAt: convert(event.locationInWindow, from: nil)) {
-            toggleTask(marker)
-            return
+        if event.clickCount == 1 {
+            let point = convert(event.locationInWindow, from: nil)
+            // ⌘-click Quick Copy (v0.8.0): copy the construct under
+            // the click instead of placing the caret. Falls through
+            // to normal clicking when the click is on plain text.
+            if event.modifierFlags.contains(.command), quickCopy(at: point) {
+                return
+            }
+            // A click on a drawn colour swatch copies the code in
+            // the user's chosen format (v0.8.0).
+            if swatchCopy(at: point) {
+                return
+            }
+            if let marker = taskMarker(forClickAt: point) {
+                toggleTask(marker)
+                return
+            }
         }
         super.mouseDown(with: event)
+    }
+
+    /// The character index a click at `point` (text-view coordinates)
+    /// lands on — the same container-space mapping the task hit test
+    /// uses.
+    private func characterIndex(forClickAt point: NSPoint) -> Int? {
+        guard let layoutManager = layoutManager, let container = textContainer else { return nil }
+        var pointInContainer = point
+        pointInContainer.x -= textContainerInset.width
+        pointInContainer.y -= textContainerInset.height
+        layoutManager.ensureLayout(for: container)
+        var fraction: CGFloat = 0
+        let index = layoutManager.characterIndex(for: pointInContainer, in: container,
+                                                 fractionOfDistanceBetweenInsertionPoints: &fraction)
+        return min(index, (string as NSString).length)
+    }
+
+    /// ⌘-click Quick Copy: true when a construct was copied.
+    private func quickCopy(at point: NSPoint) -> Bool {
+        guard mode == .standard, let index = characterIndex(forClickAt: point),
+              let target = QuickCopyScanner.target(in: string, at: index) else { return false }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(target.text, forType: .string)
+        return true
+    }
+
+    /// Swatch click: true when the click landed on a drawn swatch
+    /// and its code was copied.
+    private func swatchCopy(at point: NSPoint) -> Bool {
+        guard let layoutManager = snLayoutManager, let container = textContainer,
+              !layoutManager.colorSwatches.isEmpty else { return false }
+        var pointInContainer = point
+        pointInContainer.x -= textContainerInset.width
+        pointInContainer.y -= textContainerInset.height
+        layoutManager.ensureLayout(for: container)
+        for swatch in layoutManager.colorSwatches {
+            guard let centre = layoutManager.swatchCentre(for: swatch, container: container) else { continue }
+            if hypot(pointInContainer.x - centre.x, pointInContainer.y - centre.y) <= 10 {
+                let sourceText = (string as NSString).substring(with: swatch.range)
+                let text = Preferences.colorCopyFormat.string(red: swatch.red, green: swatch.green,
+                                                              blue: swatch.blue, sourceText: sourceText)
+                let pasteboard = NSPasteboard.general
+                pasteboard.clearContents()
+                pasteboard.setString(text, forType: .string)
+                return true
+            }
+        }
+        return false
     }
 
     /// The task marker a click at `point` (text-view coordinates)
@@ -334,6 +410,36 @@ enum EditorActions {
     static func strikethrough(_ tv: NoteTextView) { wrapSelection(tv, prefix: "~~", suffix: "~~") }
     static func highlight(_ tv: NoteTextView) { wrapSelection(tv, prefix: "::", suffix: "::") }
     static func inlineCode(_ tv: NoteTextView) { wrapSelection(tv, prefix: "`", suffix: "`") }
+
+    /// ⌘K (v0.8.0): the fast paths pair the selection with the
+    /// clipboard — selected text + a URL on the clipboard wraps
+    /// immediately; a selected URL + plain clipboard text labels the
+    /// link with it. Anything else falls back to the URL prompt.
+    static func insertLinkSmart(_ tv: NoteTextView) {
+        let range = tv.selectedRange()
+        let selected = range.length > 0 ? (tv.string as NSString).substring(with: range) : ""
+        let clip = NSPasteboard.general.string(forType: .string)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        func isURL(_ s: String) -> Bool {
+            s.hasPrefix("http://") || s.hasPrefix("https://") || s.hasPrefix("www.")
+        }
+        if !selected.isEmpty, isURL(clip) {
+            replace(tv, range: range, with: "[\(selected)](\(clip))")
+            return
+        }
+        if isURL(selected), !clip.isEmpty, !isURL(clip) {
+            replace(tv, range: range, with: "[\(clip)](\(selected))")
+            return
+        }
+        insertLink(tv)
+    }
+
+    private static func replace(_ tv: NoteTextView, range: NSRange, with replacement: String) {
+        if tv.shouldChangeText(in: range, replacementString: replacement) {
+            tv.insertText(replacement, replacementRange: range)
+            tv.didChangeText()
+        }
+    }
 
     static func insertLink(_ tv: NoteTextView) {
         let range = tv.selectedRange()

@@ -1338,6 +1338,67 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         }
     }
 
+    /// Opens the search field if it isn't open already (the global
+    /// Search Notes shortcut, v0.8.0 — ⌘F keeps its toggle behaviour).
+    func beginSearch() {
+        if searchField.isHidden { toggleSearchField() }
+    }
+
+    /// Files the clipboard as a new note (the global New Note from
+    /// Clipboard shortcut, v0.8.0). Files win over their names as
+    /// text; an image becomes an embedded attachment; text becomes
+    /// the note's body with the cursor at its end. An empty or
+    /// unusable clipboard still lands on a fresh note, so the
+    /// shortcut never feels dead.
+    func createNoteFromClipboard() {
+        guard let folderID = creationFolderID() else { return }
+        let pasteboard = NSPasteboard.general
+
+        if let urls = pasteboard.readObjects(forClasses: [NSURL.self],
+                                             options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           !urls.isEmpty {
+            let note = store.createNote(in: folderID)
+            for url in urls { store.addAttachment(noteID: note.id, from: url) }
+            reload()
+            scrollToTop()
+            return
+        }
+
+        if let image = pasteboard.readObjects(forClasses: [NSImage.self], options: nil)?.first as? NSImage,
+           let tiff = image.tiffRepresentation,
+           let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            let note = store.createNote(in: folderID)
+            let temp = FileManager.default.temporaryDirectory
+                .appendingPathComponent("SilverNotes-capture-\(UUID().uuidString).png")
+            if (try? png.write(to: temp)) != nil {
+                store.addAttachment(noteID: note.id, from: temp)
+                try? FileManager.default.removeItem(at: temp)
+            }
+            reload()
+            scrollToTop()
+            return
+        }
+
+        if let text = pasteboard.string(forType: .string),
+           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let note = store.createNote(in: folderID, body: text)
+            reload()
+            scrollToTop()
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                for sub in self.stackView.arrangedSubviews {
+                    if let cardView = self.cardView(in: sub), cardView.noteID == note.id {
+                        cardView.focusEditor(cursorAt: (text as NSString).length)
+                        break
+                    }
+                }
+            }
+            return
+        }
+
+        createNoteAndFocus()
+    }
+
     @objc private func toggleSearchField() {
         searchField.isHidden.toggle()
         // The toggle shows its state (v0.7.5): accent-filled while
@@ -1707,6 +1768,16 @@ final class PanelContentController: NSViewController, NSMenuDelegate {
         if event.modifierFlags.contains(.command), !event.modifierFlags.contains(.option),
            (event.charactersIgnoringModifiers ?? "") == "f" {
             toggleSearchField()
+            return true
+        }
+        // ⇧⌘M — Move to Folder for the active card (v0.8.0): opens
+        // its gear menu, whose Move to Folder row leads to the
+        // folder page.
+        if event.modifierFlags.contains(.command), event.modifierFlags.contains(.shift),
+           !event.modifierFlags.contains(.option),
+           (event.charactersIgnoringModifiers ?? "").lowercased() == "m",
+           let card = activeCard {
+            card.openGearMenu()
             return true
         }
         guard event.modifierFlags.contains(.command), event.modifierFlags.contains(.option),
