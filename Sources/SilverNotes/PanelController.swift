@@ -34,6 +34,7 @@ final class PanelController: NSObject {
     let contentController = PanelContentController()
     private var panel: NSPanel!
     private var sliver: NSPanel!
+    private var themeObserver: NSObjectProtocol?
     private var didSetUp = false
     private var isPanelVisible = false
     private var previousApp: NSRunningApplication?
@@ -98,6 +99,16 @@ final class PanelController: NSObject {
         installMonitors()
         HotKeyManager.shared.onAction = { [weak self] action in self?.handleCaptureAction(action) }
         HotKeyManager.shared.registerAll()
+        // Theme switches (v0.9.0): draw-resolved colours follow the
+        // palette on their own; baked surfaces and rendered text need
+        // a reload + re-bake, and the sliver a redraw.
+        themeObserver = NotificationCenter.default.addObserver(
+            forName: .snThemeDidChange, object: nil, queue: .main) { [weak self] _ in
+            guard let self = self else { return }
+            self.contentController.reload()
+            self.contentController.refreshAppearanceSurfaces()
+            self.sliver?.contentView?.needsDisplay = true
+        }
 
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(sessionDidResignActive),
