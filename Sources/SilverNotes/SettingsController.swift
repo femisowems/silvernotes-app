@@ -445,7 +445,66 @@ final class SettingsController: NSObject, NSWindowDelegate {
         densityNote.maximumNumberOfLines = 2
         densityNote.lineBreakMode = .byWordWrapping
         densityNote.frame = NSRect(x: 26, y: 116, width: 332, height: 28)
+
+        // Theme (v0.9.0): the palette picker. Paper & Ember is the
+        // default; Silver, Refined keeps the classic steel look. The
+        // switch posts .snThemeDidChange (the panel reloads) and
+        // rebuilds these panes, whose surfaces bake at build time.
+        paneSectionLabel("Theme", in: pane, y: 86)
+        paneGroup(in: pane, y: 10, height: 70)
+        let themePopup = NSPopUpButton(frame: NSRect(x: 26, y: 44, width: 220, height: 24), pullsDown: false)
+        themePopup.addItems(withTitles: ThemePalette.all.map { $0.displayName })
+        themePopup.selectItem(withTitle: SNTheme.currentPalette.displayName)
+        themePopup.target = self
+        themePopup.action = #selector(themeChanged(_:))
+        pane.addSubview(themePopup)
+        let themeNote = paneLabel("Paper & Ember is the warm look; Silver, Refined is the classic steel. Applies instantly, everywhere.", in: pane, y: 16, x: 26)
+        themeNote.textColor = SNTheme.secondaryText
+        themeNote.maximumNumberOfLines = 2
+        themeNote.lineBreakMode = .byWordWrapping
+        themeNote.frame = NSRect(x: 26, y: 16, width: 332, height: 28)
         return pane
+    }
+
+    @objc private func themeChanged(_ sender: NSPopUpButton) {
+        let themes = ThemePalette.all
+        guard themes.indices.contains(sender.indexOfSelectedItem) else { return }
+        let id = themes[sender.indexOfSelectedItem].id
+        guard id != Preferences.themeID else { return }
+        Preferences.themeID = id
+        NotificationCenter.default.post(name: .snThemeDidChange, object: nil)
+        rebuildPanes()
+    }
+
+    /// Rebuilds every pane against the current palette (v0.9.0): pane
+    /// surfaces are baked at build time, so a theme switch needs fresh
+    /// panes — plus a re-bake of the window's own themed surfaces.
+    private func rebuildPanes() {
+        guard let content = window?.contentView else { return }
+        let frame = NSRect(x: 236, y: 0, width: 384, height: 470)
+        for pane in paneViews { pane.removeFromSuperview() }
+        paneViews = [buildGeneralPane(frame: frame),
+                     buildAppearancePane(frame: frame),
+                     buildEditorPane(frame: frame),
+                     buildBackupsPane(frame: frame),
+                     buildShortcutsPane(frame: frame)]
+        for pane in paneViews {
+            pane.isHidden = true
+            content.addSubview(pane)
+        }
+        selectPane(currentPaneIndex)
+        refreshLaunchAtLoginState()
+        refreshBackupsPane()
+        refreshFontSizeLabel()
+        refreshControlColors()
+        rebakeThemedSurfaces(in: content)
+    }
+
+    private func rebakeThemedSurfaces(in view: NSView) {
+        if let themed = view as? ThemedBackgroundView {
+            themed.surfaceColor = themed.surfaceColor
+        }
+        for sub in view.subviews { rebakeThemedSurfaces(in: sub) }
     }
 
     private func buildEditorPane(frame: NSRect) -> NSView {

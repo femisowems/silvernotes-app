@@ -96,7 +96,7 @@ final class GearMenu: NSObject {
         let content = NSView()
         content.wantsLayer = true
         content.layer?.backgroundColor = SNTheme.gearMenuBackground.cgColor
-        content.layer?.cornerRadius = 10
+        content.layer?.cornerRadius = 12
         content.layer?.borderWidth = 1
         content.layer?.borderColor = SNTheme.gearMenuBorder.cgColor
         content.layer?.shadowColor = NSColor(srgbRed: 15/255, green: 20/255, blue: 35/255, alpha: 1).cgColor

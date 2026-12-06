@@ -7,7 +7,7 @@
 <p align="center"><strong>Notes that live at the edge of your screen — one gesture away, never in your way.</strong></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.8.0-e4572e.svg" alt="Latest version">
+  <img src="https://img.shields.io/badge/version-v0.9.0-e4572e.svg" alt="Latest version">
   <img src="https://img.shields.io/badge/macOS-13%2B-silver" alt="macOS 13 or later">
   <img src="https://img.shields.io/badge/Swift-AppKit-orange" alt="Swift and AppKit">
   <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No dependencies">
@@ -114,6 +114,11 @@ nothing ever leaves the machine.
   from clipboard (⌃⌥⌘V — files, images, or text), search notes (⌃⌥⌘F),
   pin panel open (⌃⌥⌘P), and change side (⌃⌥⌘←). Click a pill and type a
   new combo; it is live immediately.
+- **Themes (v0.9.0)** — every colour in the app resolves through a
+  palette in Settings → Appearance: **Paper & Ember** (warm ivory and
+  ember, the default) or **Silver, Refined** (the classic steel look).
+  Switching applies instantly across the panel, cards, menus, and
+  Settings; the seven note colours are shared by both themes.
 - **Click the sliver** — the thin strip at the docked edge, mid-height.
 - **Menu-bar icon** — left-click toggles the panel; right-click opens a
   menu (New Note, Hot Side toggle, dock side, Settings, About, Quit).
@@ -161,7 +166,7 @@ nothing ever leaves the machine.
   lands at the **top**, already focused. Header carries back, folder
   title, search, and +.
 - **Search across all folders**, title matches first, then body matches.
-- **Per-note footer on every card** — **Aa** (formatting popover), pin,
+- **Per-note footer on every card** — **Aa** (inline formatting strip), pin,
   gear menu, timestamp, share (`NSSharingServicePicker`), trash.
 - **Gear menu** — Pin (⌥⌘P), Fold (⌥⌘⏎), Color (7 swatches + Default),
   Mode (Standard ⌥⌘1 / Plain Text ⌥⌘2 / Code ⌥⌘3), Clear Completed
@@ -256,7 +261,7 @@ minimum macOS 13.0, app icon included), and ad-hoc codesign it.
 Or open `Package.swift` in Xcode and press ⌘R — the package has
 **zero dependencies** to resolve.
 
-The test suite (`Tests/SilverNotesTests/`, 19 XCTest cases) covers
+The test suite (`Tests/SilverNotesTests/`, 100+ XCTest cases) covers
 the store (counts, lifecycle, persistence), the Markdown engine's
 render invariants, and list population — the panel controller
 driven headlessly, asserting the card stack actually fills. It
@@ -404,7 +409,7 @@ silvernotes-app/
 │   ├── LaunchSplash.swift         # launch loading screen
 │   ├── UpdateChecker.swift        # Check for Updates (download, SHA-256 verify, swap)
 │   └── Theme.swift                # colour and font tokens (light + dark)
-├── Tests/SilverNotesTests/        # 19 XCTest cases: store, Markdown engine, list population
+├── Tests/SilverNotesTests/        # 100+ XCTest cases: store, Markdown engine, list population, themes
 ├── IconSource/                    # icon artwork (binaries stored as .b64 — see RESTORE-NOTES.md)
 ├── AppIcon.icns                   # bundled app icon (stored as AppIcon.icns.b64 in this repo)
 ├── Package.swift                  # dependency-free Swift Package, macOS 13+

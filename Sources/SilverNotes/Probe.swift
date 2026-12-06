@@ -528,8 +528,29 @@ enum Probe {
                 }
                 Preferences.appearanceOverride = .system
                 Preferences.applyAppearanceOverride()
-                finish()
+                stepTheme()
             }
+        }
+    }
+
+    /// v0.9.0: the theme switch must recolour the panel — capture it
+    /// in Silver, Refined and byte-compare against the Ember capture
+    /// (01), then restore Ember, the default.
+    private static func stepTheme() {
+        Preferences.themeID = ThemePalette.silverRefined.id
+        NotificationCenter.default.post(name: .snThemeDidChange, object: nil)
+        after(1.1) {
+            if let panelWindow = panelWindow() {
+                snapshot(panelWindow.contentView, name: "12-theme-silver.png")
+            }
+            let ember = try? Data(contentsOf: outputDirectory.appendingPathComponent("01-all-notes.png"))
+            let silver = try? Data(contentsOf: outputDirectory.appendingPathComponent("12-theme-silver.png"))
+            check("theme switch recolours the panel",
+                  ember != nil && silver != nil && ember != silver,
+                  "ember \(ember?.count ?? 0) bytes, silver \(silver?.count ?? 0) bytes")
+            Preferences.themeID = ThemePalette.paperEmber.id
+            NotificationCenter.default.post(name: .snThemeDidChange, object: nil)
+            finish()
         }
     }
 
