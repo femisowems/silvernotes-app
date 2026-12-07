@@ -26,6 +26,10 @@ final class SettingsController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var paneViews: [NSView] = []
     private var sidebarButtons: [NSButton] = []
+    /// The accent bar layer inside each sidebar row (v0.9.1):
+    /// visible on the selected row only — the Accent Bar sidebar
+    /// treatment. A layer, not a subview, so it never eats clicks.
+    private var sidebarBars: [CALayer] = []
     private let paneNames = ["General", "Appearance", "Editor", "Backups", "Shortcuts"]
     private var currentPaneIndex = 0
     /// Every checkbox in every pane, registered by paneCheckbox (the
@@ -119,6 +123,15 @@ final class SettingsController: NSObject, NSWindowDelegate {
             // First row's top aligns with the pane title's top
             // (v0.7.9; the rows used to start 16 pt lower).
             button.frame = NSRect(x: 8, y: 470 - 18 - 26 - index * 26, width: 220, height: 26)
+            // Accent bar (v0.9.1): a 3 pt accent rule at the row's
+            // left edge, shown while the row is selected. Its
+            // colour is baked in selectPane alongside the row fill.
+            let bar = CALayer()
+            bar.frame = CGRect(x: 0, y: 5, width: 3, height: 16)
+            bar.cornerRadius = 1.5
+            bar.isHidden = true
+            button.layer?.addSublayer(bar)
+            sidebarBars.append(bar)
             sidebar.addSubview(button)
             sidebarButtons.append(button)
         }
@@ -208,14 +221,20 @@ final class SettingsController: NSObject, NSWindowDelegate {
         }
         for (i, button) in sidebarButtons.enumerated() {
             let selected = i == index
-            // Variation A (v0.7.10): the selected row is a filled
-            // rounded rect (neutral, System Settings style) with a
-            // semibold label; the fill is a CGColor, re-baked on
-            // every selectPane — which refreshControlColors re-runs
-            // inside the window's own appearance after a flip.
+            // Accent Bar sidebar (v0.9.1, Femi's pick): the selected
+            // row lifts on the palette's selection step and gains a
+            // 3 pt accent bar at its left edge plus an accent-tinted
+            // icon; the label stays primary text, semibold. The lift
+            // is a CGColor, re-baked on every selectPane — which
+            // refreshControlColors re-runs inside the window's own
+            // appearance after a flip.
             button.layer?.backgroundColor = selected
                 ? SNTheme.settingsSidebarSelection.cgColor : NSColor.clear.cgColor
-            button.contentTintColor = SNTheme.primaryText
+            button.contentTintColor = selected ? SNTheme.accent : SNTheme.primaryText
+            if sidebarBars.indices.contains(i) {
+                sidebarBars[i].backgroundColor = SNTheme.accent.cgColor
+                sidebarBars[i].isHidden = !selected
+            }
             button.attributedTitle = NSAttributedString(
                 string: "  \(paneNames[i])",
                 attributes: [.font: NSFont.systemFont(ofSize: 12, weight: selected ? .semibold : .medium),
@@ -238,9 +257,11 @@ final class SettingsController: NSObject, NSWindowDelegate {
     }
 
     private func paneCheckbox(_ title: String, in pane: NSView, y: CGFloat, action: Selector) -> NSButton {
-        // Variation A (v0.7.10): the native AppKit checkbox — the
-        // grouped form uses stock controls throughout.
-        let button = NSButton(checkboxWithTitle: title, target: self, action: action)
+        // Themed checkbox (v0.9.1, Femi's pick): a custom-drawn box
+        // — strong outline when off, accent fill with a light tick
+        // when on — replacing the native checkbox, whose unchecked
+        // box all but vanished against the group fill.
+        let button = ThemedCheckboxButton(title: title, target: self, action: action)
         button.font = NSFont.systemFont(ofSize: 13)
         button.frame = NSRect(x: 26, y: y, width: 332, height: 20)
         pane.addSubview(button)
@@ -248,11 +269,13 @@ final class SettingsController: NSObject, NSWindowDelegate {
         return button
     }
 
-    /// Variation A action button (v0.7.10): the standard rounded
-    /// push button, as in System Settings.
-    private func nativeButton(_ title: String, action: Selector) -> NSButton {
-        let button = NSButton(title: title, target: self, action: action)
-        button.bezelStyle = .rounded
+    /// Themed action button (v0.9.1, Femi's pick): the pane's main
+    /// action is accent-filled (.primary); secondary actions carry
+    /// an ink outline on the group fill. Replaces the native grey
+    /// rounded button.
+    private func nativeButton(_ title: String, action: Selector, style: ThemedPushButton.Style = .secondary) -> NSButton {
+        let button = ThemedPushButton(title: title, target: self, action: action)
+        button.style = style
         return button
     }
 
@@ -287,11 +310,14 @@ final class SettingsController: NSObject, NSWindowDelegate {
         pane.addSubview(rule)
     }
 
-    /// Variation A segmented control (v0.7.10): the native
-    /// NSSegmentedControl; the @objc wrappers below forward the
-    /// selected segment to the existing segment handlers.
-    private func paneSegmented(labels: [String], selected: Int, frame: NSRect, action: Selector) -> NSSegmentedControl {
-        let control = NSSegmentedControl(labels: labels, trackingMode: .selectOne, target: self, action: action)
+    /// Themed segmented control (v0.9.1, Femi's pick): replaces the
+    /// native NSSegmentedControl, whose selected segment wears the
+    /// macOS blue accent in every theme. The custom control draws
+    /// the palette's track with an ink-filled selected segment
+    /// (espresso in Paper & Ember); the @objc wrappers below forward
+    /// the selected segment to the existing segment handlers.
+    private func paneSegmented(labels: [String], selected: Int, frame: NSRect, action: Selector) -> ThemedSegmentedControl {
+        let control = ThemedSegmentedControl(labels: labels, target: self, action: action)
         control.selectedSegment = selected
         control.frame = frame
         return control
@@ -369,7 +395,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
         paneSectionLabel("Updates", in: pane, y: 70)
         paneGroup(in: pane, y: 6, height: 58)
 
-        updateButton = nativeButton("Check for Updates…", action: #selector(updateButtonClicked))
+        updateButton = nativeButton("Check for Updates…", action: #selector(updateButtonClicked), style: .primary)
         updateButton.frame = NSRect(x: 26, y: 32, width: 168, height: 24)
         pane.addSubview(updateButton)
 
@@ -446,32 +472,28 @@ final class SettingsController: NSObject, NSWindowDelegate {
         densityNote.lineBreakMode = .byWordWrapping
         densityNote.frame = NSRect(x: 26, y: 116, width: 332, height: 28)
 
-        // Theme (v0.9.0): the palette picker. Paper & Ember is the
-        // default; Silver, Refined keeps the classic steel look. The
-        // switch posts .snThemeDidChange (the panel reloads) and
-        // rebuilds these panes, whose surfaces bake at build time.
-        paneSectionLabel("Theme", in: pane, y: 86)
-        paneGroup(in: pane, y: 10, height: 70)
-        let themePopup = NSPopUpButton(frame: NSRect(x: 26, y: 44, width: 220, height: 24), pullsDown: false)
-        themePopup.addItems(withTitles: ThemePalette.all.map { $0.displayName })
-        themePopup.selectItem(withTitle: SNTheme.currentPalette.displayName)
-        themePopup.target = self
-        themePopup.action = #selector(themeChanged(_:))
-        pane.addSubview(themePopup)
-        let themeNote = paneLabel("Paper & Ember is the warm look; Silver, Refined is the classic steel. Applies instantly, everywhere.", in: pane, y: 16, x: 26)
-        themeNote.textColor = SNTheme.secondaryText
-        themeNote.maximumNumberOfLines = 2
-        themeNote.lineBreakMode = .byWordWrapping
-        themeNote.frame = NSRect(x: 26, y: 16, width: 332, height: 28)
+        // Theme (v0.9.0; palette cards v0.9.1, Femi's pick): each
+        // theme is a card previewing its own colours — panel,
+        // accent, ink — so the choice is visible before it is made.
+        // Paper & Ember is the default; Silver, Refined keeps the
+        // classic steel look. The switch posts .snThemeDidChange
+        // (the panel reloads) and rebuilds these panes, whose
+        // surfaces bake at build time.
+        paneSectionLabel("Theme", in: pane, y: 92)
+        paneGroup(in: pane, y: 8, height: 78)
+        for (index, palette) in ThemePalette.all.enumerated() {
+            let card = ThemeCardView(palette: palette,
+                                     selected: palette.id == SNTheme.currentPalette.id)
+            card.frame = NSRect(x: 26 + index * 172, y: 16, width: 160, height: 62)
+            card.onPick = { [weak self] in self?.themeCardPicked(palette) }
+            pane.addSubview(card)
+        }
         return pane
     }
 
-    @objc private func themeChanged(_ sender: NSPopUpButton) {
-        let themes = ThemePalette.all
-        guard themes.indices.contains(sender.indexOfSelectedItem) else { return }
-        let id = themes[sender.indexOfSelectedItem].id
-        guard id != Preferences.themeID else { return }
-        Preferences.themeID = id
+    private func themeCardPicked(_ palette: ThemePalette) {
+        guard palette.id != Preferences.themeID else { return }
+        Preferences.themeID = palette.id
         NotificationCenter.default.post(name: .snThemeDidChange, object: nil)
         rebuildPanes()
     }
@@ -626,25 +648,25 @@ final class SettingsController: NSObject, NSWindowDelegate {
 
     // MARK: Actions
 
-    // Variation A native segmented controls forward to the
-    // segment handlers below (v0.7.10).
-    @objc private func sideControlChanged(_ sender: NSSegmentedControl) {
+    // The themed segmented controls forward to the segment
+    // handlers below (v0.9.1; native controls until v0.9.0).
+    @objc private func sideControlChanged(_ sender: ThemedSegmentedControl) {
         sideChanged(segment: sender.selectedSegment)
     }
 
-    @objc private func widthControlChanged(_ sender: NSSegmentedControl) {
+    @objc private func widthControlChanged(_ sender: ThemedSegmentedControl) {
         widthChanged(segment: sender.selectedSegment)
     }
 
-    @objc private func appearanceControlChanged(_ sender: NSSegmentedControl) {
+    @objc private func appearanceControlChanged(_ sender: ThemedSegmentedControl) {
         appearanceChanged(segment: sender.selectedSegment)
     }
 
-    @objc private func colorStyleControlChanged(_ sender: NSSegmentedControl) {
+    @objc private func colorStyleControlChanged(_ sender: ThemedSegmentedControl) {
         colorStyleChanged(segment: sender.selectedSegment)
     }
 
-    @objc private func densityControlChanged(_ sender: NSSegmentedControl) {
+    @objc private func densityControlChanged(_ sender: ThemedSegmentedControl) {
         densityChanged(segment: sender.selectedSegment)
     }
 
@@ -709,7 +731,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
         PanelController.shared.contentController.reload()
     }
 
-    @objc private func colorFormatChanged(_ sender: NSSegmentedControl) {
+    @objc private func colorFormatChanged(_ sender: ThemedSegmentedControl) {
         let formats = ColorCopyFormat.allCases
         guard sender.selectedSegment >= 0, sender.selectedSegment < formats.count else { return }
         Preferences.colorCopyFormat = formats[sender.selectedSegment]
@@ -860,6 +882,244 @@ private final class ThemedBackgroundView: NSView {
     }
 }
 
+/// A segmented control drawn from the theme tokens (v0.9.1,
+/// Femi's pick): the palette's track with the selected segment
+/// filled with the palette ink — espresso in Paper & Ember,
+/// charcoal in Silver — replacing the native control, whose
+/// selected segment wore the macOS blue accent in every theme.
+/// Equal-width segments; a click selects and fires the action.
+final class ThemedSegmentedControl: NSControl {
+    private let labels: [String]
+    var selectedSegment: Int = 0 {
+        didSet { needsDisplay = true }
+    }
+
+    init(labels: [String], target: AnyObject?, action: Selector?) {
+        self.labels = labels
+        super.init(frame: .zero)
+        self.target = target
+        self.action = action
+    }
+
+    required init?(coder: NSCoder) {
+        self.labels = []
+        super.init(coder: coder)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let track = NSBezierPath(roundedRect: bounds, xRadius: 7, yRadius: 7)
+        SNTheme.segmentedTrack.setFill()
+        track.fill()
+        guard !labels.isEmpty else { return }
+        let segmentWidth = bounds.width / CGFloat(labels.count)
+        for (index, label) in labels.enumerated() {
+            let segmentRect = NSRect(x: CGFloat(index) * segmentWidth, y: 0,
+                                     width: segmentWidth, height: bounds.height)
+            let selected = index == selectedSegment
+            if selected {
+                let fill = NSBezierPath(roundedRect: segmentRect.insetBy(dx: 2, dy: 2),
+                                        xRadius: 6, yRadius: 6)
+                SNTheme.segmentedSelectionFill.setFill()
+                fill.fill()
+            }
+            let string = NSAttributedString(string: label, attributes: [
+                .font: NSFont.systemFont(ofSize: 13, weight: selected ? .semibold : .regular),
+                .foregroundColor: selected ? SNTheme.segmentedSelectionText : SNTheme.primaryText,
+            ])
+            let size = string.size()
+            string.draw(at: NSPoint(x: segmentRect.minX + (segmentWidth - size.width) / 2,
+                                    y: (bounds.height - size.height) / 2))
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard !labels.isEmpty, bounds.width > 0 else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        let segmentWidth = bounds.width / CGFloat(labels.count)
+        let index = min(labels.count - 1, max(0, Int(point.x / segmentWidth)))
+        if index != selectedSegment {
+            selectedSegment = index
+            sendAction(action, to: target)
+        }
+    }
+}
+
+/// A checkbox drawn from the theme tokens (v0.9.1, Femi's pick):
+/// a 17 pt box with a strong ring when off and an accent fill
+/// with a light tick when on — the native checkbox's unchecked
+/// box all but vanished against the group fill. Toggles through
+/// the standard .toggle button type, so state and target/action
+/// behave exactly as the native checkbox's did.
+final class ThemedCheckboxButton: NSButton {
+    init(title: String, target: AnyObject?, action: Selector?) {
+        super.init(frame: .zero)
+        self.title = title
+        self.target = target
+        self.action = action
+        buttonType = .toggle
+        isBordered = false
+        imagePosition = .noImage
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
+
+    override var state: NSControl.StateValue {
+        didSet { needsDisplay = true }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let box = NSRect(x: 0, y: (bounds.height - 17) / 2, width: 17, height: 17)
+        let path = NSBezierPath(roundedRect: box, xRadius: 5, yRadius: 5)
+        if state == .on {
+            SNTheme.accent.setFill()
+            path.fill()
+            let tick = NSBezierPath()
+            tick.move(to: NSPoint(x: box.minX + 4.2, y: box.minY + 8.6))
+            tick.line(to: NSPoint(x: box.minX + 7.3, y: box.minY + 5.4))
+            tick.line(to: NSPoint(x: box.minX + 12.9, y: box.minY + 12.0))
+            tick.lineWidth = 2
+            tick.lineCapStyle = .round
+            tick.lineJoinStyle = .round
+            NSColor.white.setStroke()
+            tick.stroke()
+        } else {
+            SNTheme.cardBackground.setFill()
+            path.fill()
+            path.lineWidth = 2
+            SNTheme.taskRing.setStroke()
+            path.stroke()
+        }
+        let titleString = NSAttributedString(string: title, attributes: [
+            .font: font ?? NSFont.systemFont(ofSize: 13),
+            .foregroundColor: SNTheme.primaryText,
+        ])
+        let size = titleString.size()
+        titleString.draw(at: NSPoint(x: 25, y: (bounds.height - size.height) / 2))
+    }
+}
+
+/// A push button drawn from the theme tokens (v0.9.1, Femi's
+/// pick): .primary is accent-filled with the palette's on-accent
+/// text; .secondary carries an ink outline on the group fill.
+/// Replaces the native grey bezel, which ignored the theme.
+final class ThemedPushButton: NSButton {
+    enum Style { case primary, secondary }
+    var style: Style = .secondary {
+        didSet { needsDisplay = true }
+    }
+
+    init(title: String, target: AnyObject?, action: Selector?) {
+        super.init(frame: .zero)
+        self.title = title
+        self.target = target
+        self.action = action
+        isBordered = false
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let rect = bounds.insetBy(dx: 0.5, dy: 0.5)
+        let path = NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7)
+        let titleColor: NSColor
+        switch style {
+        case .primary:
+            SNTheme.accent.setFill()
+            path.fill()
+            titleColor = SNTheme.onAccentText
+        case .secondary:
+            SNTheme.settingsGroupFill.setFill()
+            path.fill()
+            path.lineWidth = 1.5
+            SNTheme.primaryText.setStroke()
+            path.stroke()
+            titleColor = SNTheme.primaryText
+        }
+        if cell?.isHighlighted == true {
+            NSColor.black.withAlphaComponent(0.08).setFill()
+            path.fill()
+        }
+        let titleString = NSAttributedString(string: title, attributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: style == .primary ? .semibold : .regular),
+            .foregroundColor: titleColor,
+        ])
+        let size = titleString.size()
+        titleString.draw(at: NSPoint(x: (bounds.width - size.width) / 2,
+                                     y: (bounds.height - size.height) / 2))
+        if !isEnabled {
+            SNTheme.settingsGroupFill.withAlphaComponent(0.55).setFill()
+            NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7).fill()
+        }
+    }
+}
+
+/// One theme's picker card (v0.9.1, Femi's pick): previews the
+/// palette's own panel, accent and ink as three dots over its
+/// card colour, its name set in its own text colour. The
+/// selected card rings itself in its own accent.
+private final class ThemeCardView: NSView {
+    private let palette: ThemePalette
+    private let selected: Bool
+    var onPick: (() -> Void)?
+
+    init(palette: ThemePalette, selected: Bool) {
+        self.palette = palette
+        self.selected = selected
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) {
+        self.palette = .paperEmber
+        self.selected = false
+        super.init(coder: coder)
+    }
+
+    private func resolved(_ pair: (light: NSColor, dark: NSColor)) -> NSColor {
+        effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? pair.dark : pair.light
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let rect = bounds.insetBy(dx: 1, dy: 1)
+        let path = NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10)
+        resolved(palette.cardBackground).setFill()
+        path.fill()
+        if selected {
+            path.lineWidth = 2
+            resolved(palette.accent).setStroke()
+        } else {
+            path.lineWidth = 1
+            resolved(palette.cardBorder).setStroke()
+        }
+        path.stroke()
+        let dots = [resolved(palette.panelBackground), resolved(palette.accent), resolved(palette.primaryText)]
+        for (index, colour) in dots.enumerated() {
+            let circle = NSBezierPath(ovalIn: NSRect(x: 12 + CGFloat(index) * 18,
+                                                     y: bounds.height - 26, width: 13, height: 13))
+            colour.setFill()
+            circle.fill()
+        }
+        let name = NSAttributedString(string: palette.displayName, attributes: [
+            .font: NSFont.systemFont(ofSize: 12.5, weight: .semibold),
+            .foregroundColor: resolved(palette.primaryText),
+        ])
+        name.draw(at: NSPoint(x: 12, y: 20))
+        let caption = NSAttributedString(string: palette.id == "paperEmber" ? "Default · warm" : "Classic · cool",
+                                         attributes: [
+            .font: NSFont.systemFont(ofSize: 11),
+            .foregroundColor: resolved(palette.secondaryText),
+        ])
+        caption.draw(at: NSPoint(x: 12, y: 6))
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if !selected { onPick?() }
+    }
+}
+
 /// A recorder pill for one global capture shortcut (v0.8.0): shows
 /// the current combo; click it and type a new one (⌃, ⌥, or ⌘ must
 /// be in it); ⌫ clears the shortcut; ⎋ cancels. Changes register
@@ -872,7 +1132,7 @@ private final class KeyRecorderButton: NSButton {
     init(action: CaptureAction) {
         self.captureAction = action
         super.init(frame: .zero)
-        bezelStyle = .rounded
+        isBordered = false
         font = NSFont.systemFont(ofSize: 11.5)
         refreshTitle()
     }
@@ -884,14 +1144,75 @@ private final class KeyRecorderButton: NSButton {
     }
 
     private func refreshTitle() {
+        // The combo is drawn as key caps (v0.9.1), not a title.
+        needsDisplay = true
+    }
+
+    /// Key caps (v0.9.1, Femi's pick): each token of the combo —
+    /// ⌃, ⌥, ⇧, ⌘, the key — gets its own cap with a base line,
+    /// like the physical keyboard. While recording, an accent
+    /// prompt replaces the caps; with no shortcut set, a muted
+    /// "None". A combo too wide for the pill falls back to the
+    /// plain string form.
+    override func draw(_ dirtyRect: NSRect) {
         if recording {
-            title = "Type a shortcut…"
-            bezelColor = SNTheme.accent
-        } else {
-            title = Preferences.captureShortcut(for: captureAction)
-                .map { ShortcutFormatter.string(for: $0) } ?? "None"
-            bezelColor = nil
+            drawCentredText("Type a shortcut…", colour: SNTheme.accent, weight: .semibold)
+            return
         }
+        guard let shortcut = Preferences.captureShortcut(for: captureAction) else {
+            drawCentredText("None", colour: SNTheme.secondaryText, weight: .regular)
+            return
+        }
+        let tokens = ShortcutFormatter.tokens(for: shortcut)
+        let font = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
+        let gap: CGFloat = 3
+        let capHeight: CGFloat = 16
+        let widths: [CGFloat] = tokens.map { token in
+            let width = (token as NSString).size(withAttributes: [.font: font]).width
+            return max(20, ceil(width) + 11)
+        }
+        let total = widths.reduce(0, +) + gap * CGFloat(tokens.count - 1)
+        guard total <= bounds.width - 4 else {
+            drawCentredText(ShortcutFormatter.string(for: shortcut),
+                            colour: SNTheme.primaryText, weight: .semibold)
+            return
+        }
+        var x = (bounds.width - total) / 2
+        let y = (bounds.height - capHeight) / 2
+        for (index, token) in tokens.enumerated() {
+            let capRect = NSRect(x: x, y: y, width: widths[index], height: capHeight)
+            let path = NSBezierPath(roundedRect: capRect, xRadius: 5, yRadius: 5)
+            // The caps sit on the group fill, so they take the
+            // panel step — one shade deeper — plus their ring.
+            SNTheme.panelBackground.setFill()
+            path.fill()
+            path.lineWidth = 1
+            SNTheme.taskRing.setStroke()
+            path.stroke()
+            let base = NSBezierPath()
+            base.move(to: NSPoint(x: capRect.minX + 4, y: capRect.minY + 1.5))
+            base.line(to: NSPoint(x: capRect.maxX - 4, y: capRect.minY + 1.5))
+            base.lineWidth = 2
+            SNTheme.taskRing.setStroke()
+            base.stroke()
+            let string = NSAttributedString(string: token, attributes: [
+                .font: font, .foregroundColor: SNTheme.primaryText,
+            ])
+            let size = string.size()
+            string.draw(at: NSPoint(x: capRect.minX + (capRect.width - size.width) / 2,
+                                    y: capRect.minY + (capHeight - size.height) / 2))
+            x += widths[index] + gap
+        }
+    }
+
+    private func drawCentredText(_ text: String, colour: NSColor, weight: NSFont.Weight) {
+        let string = NSAttributedString(string: text, attributes: [
+            .font: NSFont.systemFont(ofSize: 11.5, weight: weight),
+            .foregroundColor: colour,
+        ])
+        let size = string.size()
+        string.draw(at: NSPoint(x: (bounds.width - size.width) / 2,
+                                y: (bounds.height - size.height) / 2))
     }
 
     override var acceptsFirstResponder: Bool { true }
