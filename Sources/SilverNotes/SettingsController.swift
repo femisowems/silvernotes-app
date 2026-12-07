@@ -956,7 +956,7 @@ final class ThemedCheckboxButton: NSButton {
         self.title = title
         self.target = target
         self.action = action
-        buttonType = .toggle
+        setButtonType(.toggle)
         isBordered = false
         imagePosition = .noImage
     }
