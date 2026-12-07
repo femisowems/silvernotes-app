@@ -20,75 +20,33 @@ full-screen apps, when you push your pointer to the edge, press a global
 shortcut, or click the sliver. Click anywhere else and it slides away,
 handing focus back to the app you were in. It is **local-first: no account,
 no server, no sync, no tracking** — your notes are a file on your Mac and
-nothing ever leaves the machine.
+they never leave the machine. (The one network call the app makes is
+checking GitHub for updates, and it carries nothing about you or your
+notes.)
 
 *(Silver, for the light silver-grey panel the notes live on.)*
 
-> 🚧 **Work in progress** — SilverNotes is at **v0.7.6**: the
-> floating header pill is gone — the header is now a native
-> toolbar: a flush bar with a hairline rule underneath, the
-> view title with a small subline (the local-only note in note
-> views, the folder count at Folders home), and bare glyph
-> buttons that wash in on hover — on top of v0.7.5: bolder
-> pill buttons and a + button whose glyph matches its job
-> (new folder, new note with a menu chevron, or empty trash),
-> a search toggle that shows when search is open, and a title
-> that no longer jumps — on top of v0.7.4: keyboard input
-> lands everywhere in the
-> panel, the mouse wheel scrolls the list over a note, Esc
-> closes the panel after a hotkey reopen, the bottom bar can
-> no longer hide behind the Dock, the Aa popover opens on the
-> side of the card that has room, Read more is easier to spot,
-> and Settings gains an Appearance choice (System / Light /
-> Dark) — on top of v0.7.3:
-> clicking
-> anywhere on a note card lands you in the editor (clicks used to
-> die on the card's chrome and bottom strip), the mouse wheel
-> scrolls the list even over a note, very long notes are capped
-> with a Read more row, the gear menu flips above its note near
-> the panel's bottom and keeps its owner card ringed while open,
-> and appearance flips can no longer leave Settings text or panel
-> surfaces in the wrong colours — on top of v0.7.2: Trash
-> rebuilt as full-width rows (Restore / Delete Forever on the
-> row, permanent delete now asks first), the gear menu dismisses
-> on clicks anywhere in the app, checklist items are properly
-> editable (+ Add item, Enter continues the list, ⌘⏎ toggles),
-> three new note kinds (Bulleted List, Daily, Markdown) — on
-> top of v0.7.1's Dark Mode folder-home fix and v0.7.0: note
-> types at creation (Text, Checklist, Code, Plain Text, and File
-> notes from the + menu), a Duplicate action in every note's gear
-> menu, and card-height hardening so long notes are never
-> clipped — on top of v0.6.2, the everything-expanded default,
-> corrected — every note in a
-> list renders as its full card at once, in every density
-> (v0.6.1's Compact accordion, top note only, was superseded
-> the same day), on top of v0.6.0, the
-> Variation A visual pass (header pill, cards, folder rows, bottom
-> bar, gear menu, formatting toolbar and Settings aligned to the
-> final mockup's exact values; the search field no longer clips
-> its "Search all notes" placeholder; notes now load expanded —
-> folding is session-only) on top of v0.5.1, the
-> bug-fix release (Standard-density lists render again, the panel
-> takes keyboard focus on open, Compact double-click expansion
-> works) on top of v0.4.0, the full
-> mockup-fidelity release — every fixable item from a 138-point
-> audit against the design package (custom gear menu, folder home
-> with All Notes/Pinned, bottom-bar actions, five-pane Settings,
-> Compact density, the Wide step with folder rail, drawn checklist
-> ticks and progress bar, marker-band highlights, linked file
-> drops, drag-reorder) — on top of v0.3.0's Check for Updates and
-> launch loading screen.
+> 🚧 **Work in progress** — SilverNotes is at **v0.9.0**: a
+> ground-up theme system with **Paper & Ember** as the new default
+> look (warm ivory, ember accent, espresso dark mode) and
+> **Silver, Refined** as the classic alternate, switchable live in
+> Settings → Appearance — on top of v0.8.0's capture bundle
+> (global capture hotkeys, move-to-folder, colour-code swatches,
+> export-as-image, ⌘K links and ⌘-click Quick Copy) and the
+> v0.7.4–v0.7.15 run: the native-toolbar header, Settings
+> Variation A, the inline formatting strip, the folded-checklist
+> summary, and the checklist fixes Femi confirmed on his Mac.
 > The MVP is **confirmed working** on a real Mac (MacBook Air,
-> macOS 26) as of November 25, 2026 — with a few first-use bugs,
-> which are tracked in [ROADMAP.md](ROADMAP.md).
-> v0.5.0 was installed and used on a real Mac on November 26, 2026,
-> via the app's own Check for Updates — the self-update path
-> confirmed working end to end. v0.5.1, v0.6.0, v0.6.1, v0.6.2, v0.7.0, v0.7.1, v0.7.2 and v0.7.3 are CI-built;
-> their on-device confirmation is pending in the milestone capture
-> round (see the [status notes](#honest-status)). Features, behaviour
-> and this README may change between versions, and things may break.
-> Nothing below claims a feature "works" beyond what the code does;
-> the [status notes](#honest-status) are kept current.
+> macOS 26) as of November 25, 2026; v0.5.0 arrived there through
+> the app's own Check for Updates, the self-update path confirmed
+> end to end, and v0.7.8 and the v0.7.11 checkbox fix are
+> confirmed on device too. Later releases are CI-built (test
+> suite + a CI probe that renders the real panel on every build);
+> their on-device confirmation rides the milestone capture round
+> (see the [status notes](#honest-status)). Features, behaviour
+> and this README may change between versions, and things may
+> break. Nothing below claims a feature "works" beyond what the
+> code does; the [status notes](#honest-status) are kept current.
 
 ---
 
@@ -132,8 +90,9 @@ nothing ever leaves the machine.
 
 - **~34% of the screen wide** (clamped to 300–560 pt), full height below
   the menu bar, docked right by default or left if you prefer, with a
-  rounded screen-away corner and the silver-grey surface the app is
-  named for. Light and dark appearance both supported.
+  rounded screen-away corner. The surface follows the selected theme —
+  warm ivory in Paper & Ember, the silver-grey the app is named for in
+  Silver, Refined. Light and dark appearance both supported.
 - **Overlays everything** — `canJoinAllSpaces + fullScreenAuxiliary`, so
   it appears in every Space and over full-screen apps.
 - **Click outside to dismiss** — with an allow-list: while a menu,
@@ -354,8 +313,8 @@ untouched by replacing the app.
 - **No sync yet.** Local-first is the MVP's defining decision, not an
   omission. (This is the established apps' real advantage — noted
   honestly.)
-- **No account, no telemetry, no network calls at all.** There is no
-  server to phone home to.
+- **No account, no telemetry.** There is no server to phone home to;
+  the only network call is the update check against GitHub releases.
 - **No tables in Markdown** — excluded from the MVP subset by decision;
   pasted tables arrive as plain-text lines. Revisit in V2.
 - **No nested folders in the UI** — the schema reserves
@@ -365,7 +324,7 @@ untouched by replacing the app.
 ## How it works
 
 SilverNotes is a dependency-free Swift Package (AppKit, macOS 13+),
-~7,300 lines across 17 source files, each concern in one file:
+~9,000 lines across 20 source files, each concern in one file:
 
 - **Panel** — an `NSPanel` (borderless, non-activating, floating)
   docked to the screen edge, plus a second tiny panel for the sliver.
@@ -398,32 +357,36 @@ silvernotes-app/
 │   ├── NoteCardView.swift         # one card: editor host, footer, gear menu, attachments
 │   ├── NoteTextView.swift         # the editor; attribute-only rendering glue
 │   ├── MarkdownEngine.swift       # hidden-Markdown renderer (subset above)
-│   ├── SNLayoutManager.swift      # draws the ::highlight:: marker band
+│   ├── SNLayoutManager.swift      # draws checklist ticks, highlight bands, colour swatches
 │   ├── FormattingToolbar.swift    # floating selection toolbar
 │   ├── GearMenu.swift             # the custom per-note gear menu
 │   ├── NoteStore.swift            # JSON store, trash retention, attachments, backups
 │   ├── Models.swift               # folder / note / attachment / store document
-│   ├── HotKeyManager.swift        # Carbon ⌃⌥⌘Space registration
+│   ├── HotKeyManager.swift        # Carbon global-hotkey registration (the capture family)
+│   ├── CaptureShortcuts.swift     # capture-action ids, key records, colour copy formats
+│   ├── QuickCopy.swift            # ⌘-click construct scanner (code / link / highlight / quote)
+│   ├── Probe.swift                # the CI probe: drives the real panel on GitHub's Mac runners
 │   ├── SettingsController.swift   # settings window, launch-at-login (SMAppService)
 │   ├── Preferences.swift          # UserDefaults keys and accessors
 │   ├── LaunchSplash.swift         # launch loading screen
 │   ├── UpdateChecker.swift        # Check for Updates (download, SHA-256 verify, swap)
-│   └── Theme.swift                # colour and font tokens (light + dark)
+│   └── Theme.swift                # the theme system: palette token tables + fonts
 ├── Tests/SilverNotesTests/        # 100+ XCTest cases: store, Markdown engine, list population, themes
 ├── IconSource/                    # icon artwork (binaries stored as .b64 — see RESTORE-NOTES.md)
 ├── AppIcon.icns                   # bundled app icon (stored as AppIcon.icns.b64 in this repo)
 ├── Package.swift                  # dependency-free Swift Package, macOS 13+
 ├── build-app.sh                   # test suite first, then release build → dist/SilverNotes.app, ad-hoc signed
 ├── README.md
-├── VISUAL-AUDIT-RUBRIC.md         # the Variation A grading rubric (109 rows, 15 states)
+├── VISUAL-AUDIT-RUBRIC.md         # the Variation A grading rubric (119 rows, 15 states)
 ├── CAPTURE-SCRIPT.md              # the guided on-Mac capture script for milestone rounds
 └── ROADMAP.md                     # improvement list, version arc, confirmation checklist
 ```
 
 ## Privacy
 
-SilverNotes collects nothing. There is no analytics, no account, no
-tracking, and no network code in the app at all. Your notes, folders,
+SilverNotes collects nothing. There is no analytics, no account, and
+no tracking; the only network code is the update checker, which asks
+GitHub for the latest release and sends nothing about you. Your notes, folders,
 and attachments live in `~/Library/Application Support/SilverNotes/`
 on your Mac, in a JSON file you can open and read yourself. Delete
 that folder and everything is gone.
@@ -455,6 +418,45 @@ that folder and everything is gone.
 
 ## Honest status
 
+- **v0.9.0 (December 6, 2026) — Paper & Ember, CI-built, on-device
+  confirmation pending.** The styling layer rebuilt from the ground
+  up as a palette system: every colour resolves through the theme
+  picked in Settings → Appearance — Paper & Ember (the new default)
+  or Silver, Refined — and switching recolours the app live. Pill
+  Read more chip, rounder gear menu, softer card shadows. Suite
+  106; the CI probe renders both palettes and verifies the switch
+  recolours the panel (17/17).
+- **v0.8.0 (December 6, 2026) — the Capture bundle, CI-built,
+  on-device confirmation pending.** Global capture hotkeys (new
+  note, new note from clipboard, search, pin, change side — all
+  re-recordable), Move to Folder with recent folders, `#rrggbb`
+  colour swatches with click-to-copy, Export Note as Image, ⌘K
+  links, and ⌘-click Quick Copy. Suite 100; probe 16/16.
+- **v0.7.11 (December 2, 2026) — the checkbox fix, CONFIRMED on a
+  real Mac the same day** ("perfect, it works" — the developer's
+  words). The v0.7.8 hit-test fix had been unreachable: the editor
+  view's frame never grew, so clicks landed on the clip view
+  instead. The frame is now pinned to the clip view in layout, and
+  the card runs the checkbox test itself as a second path. Suite
+  81. v0.7.12–v0.7.15 followed (Settings label cleanup, the
+  clipped-checklist-line fix, Read more polish, tick alignment) —
+  CI-built, probe-verified, on-device confirmation pending.
+- **v0.7.8 (November 30, 2026) — the Part 5 fix round, CONFIRMED
+  on a real Mac December 1** (the Settings screenshot shows
+  "You're up to date (v0.7.8)"). Unfold restores the body, search
+  clearing restores the list, drag-selection works, the Aa popover
+  became an inline strip inside the card, and the panel holds one
+  open/close state across desktops. v0.7.9 (fold height, Settings
+  spacing) and v0.7.10 (folded-checklist summary, Settings
+  Variation A) followed — CI-built, confirmation pending.
+- **v0.7.7 (November 29, 2026) — hardening, seen running on a real
+  Mac November 30.** The self-updater's SHA-256 digest became
+  mandatory (with bundle-ID and version checks and a retained
+  backup), store save failures are logged, and the data-safety
+  core gained its tests. Suite 70. v0.7.4–v0.7.6 (keyboard/scroll/
+  Esc fixes, header polish, the native-toolbar header) precede it
+  in the arc — CI-built, confirmation folded into the milestone
+  round.
 - **Working — confirmed on a real Mac (November 25, 2026).** v0.1.0
   runs on the developer's MacBook Air: the panel opens, notes and
   folders work. In the developer's words, "a working version with a
