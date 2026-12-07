@@ -7,7 +7,7 @@
 <p align="center"><strong>Notes that live at the edge of your screen — one gesture away, never in your way.</strong></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.9.0-e4572e.svg" alt="Latest version">
+  <img src="https://img.shields.io/badge/version-v0.9.1-e4572e.svg" alt="Latest version">
   <img src="https://img.shields.io/badge/macOS-13%2B-silver" alt="macOS 13 or later">
   <img src="https://img.shields.io/badge/Swift-AppKit-orange" alt="Swift and AppKit">
   <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No dependencies">
@@ -26,8 +26,12 @@ notes.)
 
 *(Silver, for the light silver-grey panel the notes live on.)*
 
-> 🚧 **Work in progress** — SilverNotes is at **v0.9.0**: a
-> ground-up theme system with **Paper & Ember** as the new default
+> 🚧 **Work in progress** — SilverNotes is at **v0.9.1**: the
+> Settings controls are now drawn from the theme itself (v0.9.1 —
+> espresso segmented controls, accent-bar sidebar, palette-card
+> theme picker, drawn checkboxes and buttons, key-cap shortcut
+> recorders) on top of v0.9.0's ground-up theme system with
+> **Paper & Ember** as the new default
 > look (warm ivory, ember accent, espresso dark mode) and
 > **Silver, Refined** as the classic alternate, switchable live in
 > Settings → Appearance — on top of v0.8.0's capture bundle
@@ -70,13 +74,17 @@ notes.)
 - **Capture hotkeys (v0.8.0)** — the show/hide combo is joined by a
   configurable family in Settings → Shortcuts: new note (⌃⌥⌘N), new note
   from clipboard (⌃⌥⌘V — files, images, or text), search notes (⌃⌥⌘F),
-  pin panel open (⌃⌥⌘P), and change side (⌃⌥⌘←). Click a pill and type a
+  pin panel open (⌃⌥⌘P), and change side (⌃⌥⌘←). Click a recorder and type a
   new combo; it is live immediately.
 - **Themes (v0.9.0)** — every colour in the app resolves through a
   palette in Settings → Appearance: **Paper & Ember** (warm ivory and
   ember, the default) or **Silver, Refined** (the classic steel look).
   Switching applies instantly across the panel, cards, menus, and
-  Settings; the seven note colours are shared by both themes.
+  Settings; the seven note colours are shared by both themes. The
+  picker is a pair of palette cards that preview each theme's
+  colours, and since v0.9.1 the Settings controls themselves —
+  segmented controls, checkboxes, buttons, shortcut recorders —
+  are drawn from the palette instead of wearing the macOS accent.
 - **Click the sliver** — the thin strip at the docked edge, mid-height.
 - **Menu-bar icon** — left-click toggles the panel; right-click opens a
   menu (New Note, Hot Side toggle, dock side, Settings, About, Quit).
@@ -418,8 +426,16 @@ that folder and everything is gone.
 
 ## Honest status
 
-- **v0.9.0 (December 6, 2026) — Paper & Ember, CI-built, on-device
-  confirmation pending.** The styling layer rebuilt from the ground
+- **v0.9.1 (December 7, 2026) — themed Settings controls, CI-built,
+  on-device confirmation pending.** Every Settings control that
+  wore the macOS blue or grey is now drawn from the palette:
+  segmented controls with an ink-filled selected segment, an
+  accent-bar sidebar, palette-card theme picker, drawn checkboxes
+  (strong ring off, accent tick on), themed buttons, and shortcut
+  recorders that render each combo as key caps. Suite 112.
+- **v0.9.0 (December 6, 2026) — Paper & Ember, CONFIRMED on a real
+  Mac December 7, 2026** (the Settings screenshot shows
+  "You're up to date (v0.9.0)" with the Ember palette live). The styling layer rebuilt from the ground
   up as a palette system: every colour resolves through the theme
   picked in Settings → Appearance — Paper & Ember (the new default)
   or Silver, Refined — and switching recolours the app live. Pill

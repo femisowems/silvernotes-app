@@ -65,6 +65,9 @@ struct ThemePalette {
     let settingsGroupFill: (light: NSColor, dark: NSColor)
     let settingsSidebarSelection: (light: NSColor, dark: NSColor)
     let segmentedTrack: (light: NSColor, dark: NSColor)
+    let segmentedSelectionFill: (light: NSColor, dark: NSColor)
+    let segmentedSelectionText: (light: NSColor, dark: NSColor)
+    let onAccentText: (light: NSColor, dark: NSColor)
     let accentTint: (light: NSColor, dark: NSColor)
     let hoverBackground: (light: NSColor, dark: NSColor)
     let primaryText: (light: NSColor, dark: NSColor)
@@ -163,6 +166,9 @@ enum SNTheme {
     static var settingsGroupFill: NSColor { themed(\.settingsGroupFill) }
     static var settingsSidebarSelection: NSColor { themed(\.settingsSidebarSelection) }
     static var segmentedTrack: NSColor { themed(\.segmentedTrack) }
+    static var segmentedSelectionFill: NSColor { themed(\.segmentedSelectionFill) }
+    static var segmentedSelectionText: NSColor { themed(\.segmentedSelectionText) }
+    static var onAccentText: NSColor { themed(\.onAccentText) }
     static var accentTint: NSColor { themed(\.accentTint) }
     static var hoverBackground: NSColor { themed(\.hoverBackground) }
     static var primaryText: NSColor { themed(\.primaryText) }
@@ -308,6 +314,9 @@ extension ThemePalette {
             settingsGroupFill: SNTheme.pair(SNTheme.hex(0xFDFBF6), SNTheme.hex(0x2C231B)),
             settingsSidebarSelection: SNTheme.pair(SNTheme.hex(0xE7DCC8), SNTheme.hex(0x453626)),
             segmentedTrack: SNTheme.pair(SNTheme.hex(0xEFE7D8), SNTheme.hex(0x2A211A)),
+            segmentedSelectionFill: SNTheme.pair(SNTheme.hex(0x33261B), SNTheme.hex(0xC9B79C)),
+            segmentedSelectionText: SNTheme.pair(SNTheme.hex(0xF7EDDC), SNTheme.hex(0x2B2118)),
+            onAccentText: SNTheme.pair(SNTheme.hex(0xFFF6EA), SNTheme.hex(0x2B2118)),
             accentTint: SNTheme.pair(SNTheme.hex(0xC2501E, alpha: 0.12), SNTheme.hex(0xF0834C, alpha: 0.20)),
             hoverBackground: SNTheme.both(SNTheme.cal(120.0/255, 95.0/255, 70.0/255, 0.14)),
             primaryText: SNTheme.pair(SNTheme.hex(0x2B2118), SNTheme.hex(0xF5EDE3)),
@@ -364,6 +373,9 @@ extension ThemePalette {
             settingsGroupFill: SNTheme.pair(SNTheme.hex(0xFFFFFF), SNTheme.hex(0x212126)),
             settingsSidebarSelection: SNTheme.pair(SNTheme.hex(0xDFDFE5), SNTheme.hex(0x38383F)),
             segmentedTrack: SNTheme.pair(SNTheme.hex(0xECECF1), SNTheme.hex(0x242428)),
+            segmentedSelectionFill: SNTheme.pair(SNTheme.hex(0x26262B), SNTheme.hex(0xD7D7DD)),
+            segmentedSelectionText: SNTheme.pair(SNTheme.hex(0xF2F2F5), SNTheme.hex(0x1B1B1E)),
+            onAccentText: SNTheme.pair(SNTheme.hex(0xFFFFFF), SNTheme.hex(0x1B1B1E)),
             accentTint: SNTheme.pair(SNTheme.hex(0x3F6EA5, alpha: 0.16), SNTheme.hex(0x7AA7D9, alpha: 0.22)),
             hoverBackground: SNTheme.both(SNTheme.cal(0.47, 0.47, 0.53, 0.15)),
             primaryText: SNTheme.pair(SNTheme.hex(0x1B1B1E), SNTheme.hex(0xF2F2F5)),
