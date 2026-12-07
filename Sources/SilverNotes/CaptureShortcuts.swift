@@ -56,12 +56,19 @@ enum CaptureAction: Int, CaseIterable {
 enum ShortcutFormatter {
 
     static func string(for shortcut: KeyShortcut) -> String {
-        var out = ""
-        if shortcut.modifiers & UInt32(controlKey) != 0 { out += "⌃" }
-        if shortcut.modifiers & UInt32(optionKey) != 0 { out += "⌥" }
-        if shortcut.modifiers & UInt32(shiftKey) != 0 { out += "⇧" }
-        if shortcut.modifiers & UInt32(cmdKey) != 0 { out += "⌘" }
-        out += glyph(forKeyCode: shortcut.keyCode)
+        tokens(for: shortcut).joined()
+    }
+
+    /// The same rendering as `string(for:)`, one token per key —
+    /// the Settings recorder draws each token as its own key cap
+    /// (v0.9.1).
+    static func tokens(for shortcut: KeyShortcut) -> [String] {
+        var out: [String] = []
+        if shortcut.modifiers & UInt32(controlKey) != 0 { out.append("⌃") }
+        if shortcut.modifiers & UInt32(optionKey) != 0 { out.append("⌥") }
+        if shortcut.modifiers & UInt32(shiftKey) != 0 { out.append("⇧") }
+        if shortcut.modifiers & UInt32(cmdKey) != 0 { out.append("⌘") }
+        out.append(glyph(forKeyCode: shortcut.keyCode))
         return out
     }
 
