@@ -258,6 +258,10 @@ runs in CI on every build, ahead of the app build itself.
 <p align="center">
   <img src="docs/install-dmg.svg" width="660" alt="SilverNotes installer window (Silver Minimal) — drag SilverNotes.app into Applications">
 </p>
+
+<p align="center">
+  <img src="https://github.com/femisowems/silvernotes-app/releases/download/v0.9.2/SilverNotes-install.gif" width="660" alt="Installing SilverNotes — drag SilverNotes.app into Applications, then right-click and Open on first launch">
+</p>
 3. On first launch the panel slides in once, so you can see it. After
    that it starts hidden: look for the **thin sliver at the right edge
    of your screen, mid-height**, and the **note icon in the menu bar**.

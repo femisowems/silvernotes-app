@@ -67,11 +67,16 @@ EOF
   "Uninstall SilverNotes.app" README-uninstall.txt)
 unzip -l "SilverNotes-Uninstaller-v$VERSION.zip"
 
+# README install GIF, rendered from the shipped C assets; published as a
+# release asset (binary, so it cannot ride the text-only repo push) and
+# linked from the README install section.
+python3 scripts/make-install-gif.py
 mkdir -p dist/probe-output/release
 cp "SilverNotes-app-v$VERSION.zip" "SilverNotes-v$VERSION.dmg" \
-   "SilverNotes-Uninstaller-v$VERSION.zip" dist/probe-output/release/
+   "SilverNotes-Uninstaller-v$VERSION.zip" dist/SilverNotes-install.gif \
+   dist/probe-output/release/
 shasum -a 256 "SilverNotes-app-v$VERSION.zip" "SilverNotes-v$VERSION.dmg" \
-  "SilverNotes-Uninstaller-v$VERSION.zip"
+  "SilverNotes-Uninstaller-v$VERSION.zip" dist/SilverNotes-install.gif
 ls -la "SilverNotes-app-v$VERSION.zip" "SilverNotes-v$VERSION.dmg" \
-  "SilverNotes-Uninstaller-v$VERSION.zip"
+  "SilverNotes-Uninstaller-v$VERSION.zip" dist/SilverNotes-install.gif
 echo "== Release assets packaged =="
