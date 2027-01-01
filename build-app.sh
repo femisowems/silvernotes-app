@@ -84,6 +84,13 @@ if [ "${GITHUB_ACTIONS:-}" = "true" ] || [ "${SN_PROBE:-}" = "1" ]; then
     || echo "WARNING: CI probe reported failures — see the probe report in this log"
 fi
 
+# Release packaging (v0.9.2 Silver Minimal): DMG + uninstaller + app zip,
+# built and verified in CI. Lives here because the workflow file cannot
+# be edited by the GitHub App (no Workflows permission).
+if [ "${GITHUB_ACTIONS:-}" = "true" ] || [ "${SN_PACKAGE:-}" = "1" ]; then
+  bash scripts/package-release.sh
+fi
+
 echo ""
 echo "Done: $APP"
 echo "Install:  drag $APP_NAME.app from the dist/ folder into /Applications, then double-click it."
