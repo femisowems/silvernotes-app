@@ -1,0 +1,13 @@
+# Swift / Xcode packages & build
+.build/
+DerivedData/
+Pods/
+*.xcuserdata
+xcuserdata/
+
+# Build output
+*.app/
+*.zip
+
+# macOS
+.DS_Store

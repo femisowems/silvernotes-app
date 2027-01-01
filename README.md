@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="AppIcon-1024.png" width="160" alt="SilverNotes app icon — a white note card with a pale-yellow highlight line on a silver panel">
+  <img src="AppIcon.svg" width="160" alt="SilverNotes app icon — stacked silver and white note sheets">
 </p>
 
 <h1 align="center">SilverNotes for Mac</h1>
@@ -7,7 +7,7 @@
 <p align="center"><strong>Notes that live at the edge of your screen — one gesture away, never in your way.</strong></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.9.1-e4572e.svg" alt="Latest version">
+  <img src="https://img.shields.io/badge/version-v0.9.2-e4572e.svg" alt="Latest version">
   <img src="https://img.shields.io/badge/macOS-13%2B-silver" alt="macOS 13 or later">
   <img src="https://img.shields.io/badge/Swift-AppKit-orange" alt="Swift and AppKit">
   <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No dependencies">
@@ -26,8 +26,11 @@ notes.)
 
 *(Silver, for the light silver-grey panel the notes live on.)*
 
-> 🚧 **Work in progress** — SilverNotes is at **v0.9.1**: the
-> Settings controls are now drawn from the theme itself (v0.9.1 —
+> 🚧 **Work in progress** — SilverNotes is at **v0.9.2**: a
+> Silver Minimal installer (designed DMG, drag to Applications),
+> an uninstaller that keeps your notes by default, and a new
+> stacked-sheets app icon (v0.9.2) on top of v0.9.1, where the
+> Settings controls are drawn from the theme itself (v0.9.1 —
 > espresso segmented controls, accent-bar sidebar, palette-card
 > theme picker, drawn checkboxes and buttons, key-cap shortcut
 > recorders) on top of v0.9.0's ground-up theme system with
@@ -242,13 +245,23 @@ runs in CI on every build, ahead of the app build itself.
 
 ## Installing
 
-1. Build from source (above), or unzip a release build someone handed
-   you, so you have a `SilverNotes.app`.
-2. Drag **SilverNotes.app** into your Applications folder and
-   double-click it. The app is ad-hoc signed (not notarized), so on
-   first launch macOS may block it — right-click the app and choose
-   **Open**, then **Open** again in the dialog, or use System Settings →
-   Privacy & Security → **Open Anyway**. You only do this once.
+1. Download **SilverNotes-v0.9.2.dmg** from the
+   [latest release](https://github.com/femisowems/silvernotes-app/releases/latest)
+   and open it. (Building from source, above, also works.)
+2. Drag **SilverNotes.app** into the Applications folder shortcut in
+   the installer window, then double-click it in Applications. The
+   app is ad-hoc signed (not notarized), so on first launch macOS may
+   block it — right-click the app and choose **Open**, then **Open**
+   again in the dialog, or use System Settings → Privacy & Security →
+   **Open Anyway**. You only do this once.
+
+<p align="center">
+  <img src="docs/install-dmg.svg" width="660" alt="SilverNotes installer window (Silver Minimal) — drag SilverNotes.app into Applications">
+</p>
+
+<p align="center">
+  <img src="https://github.com/femisowems/silvernotes-app/releases/download/v0.9.2/SilverNotes-install.gif" width="660" alt="Installing SilverNotes — drag SilverNotes.app into Applications, then right-click and Open on first launch">
+</p>
 3. On first launch the panel slides in once, so you can see it. After
    that it starts hidden: look for the **thin sliver at the right edge
    of your screen, mid-height**, and the **note icon in the menu bar**.
@@ -262,6 +275,20 @@ The manual route still works as a fallback: quit the old copy
 with the new build, launch it. Either way, your notes are not
 inside the app — they live in Application Support (below) and are
 untouched by replacing the app.
+
+**Uninstalling:** download **SilverNotes-Uninstaller-v0.9.2.zip** from
+the same release, unzip it, and double-click **Uninstall
+SilverNotes.app** (right-click → **Open** the first time, as above).
+It asks whether to **keep your notes** (the default — notes and
+settings stay on your Mac for a future install) or **remove
+everything**, quits SilverNotes, and moves the app to the Trash;
+"remove everything" also moves your notes, preferences, caches and
+saved state to the Trash. Nothing is permanently deleted — anything
+can be put back from the Trash.
+
+<p align="center">
+  <img src="docs/uninstaller.svg" width="560" alt="Uninstall SilverNotes dialog — Keep my notes, Remove everything, or Cancel">
+</p>
 
 ## How to use it
 
@@ -426,6 +453,14 @@ that folder and everything is gone.
 
 ## Honest status
 
+- **v0.9.2 (January 1, 2027) — Silver Minimal installer,
+  uninstaller and icon, CI-built, on-device confirmation pending.**
+  Design C from the Jan 1 mockup round: a typographic silver DMG
+  (drag SilverNotes.app into Applications), a stacked-sheets app
+  icon, and an uninstaller helper that keeps your notes by default
+  or removes everything to the Trash. The Paper & Ember in-app theme
+  is unchanged. Releases now ship the DMG and uninstaller alongside
+  the app zip Check for Updates uses.
 - **v0.9.1 (December 7, 2026) — themed Settings controls, CI-built,
   on-device confirmation pending.** Every Settings control that
   wore the macOS blue or grey is now drawn from the palette:
