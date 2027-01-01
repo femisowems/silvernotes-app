@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 420" role="img" aria-label="SilverNotes installer window — drag SilverNotes.app into Applications">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#f8f9fb"/><stop offset="1" stop-color="#d8dbe3"/>
+  </linearGradient></defs>
+  <rect width="660" height="420" fill="url(#bg)"/>
+  <rect x="14" y="14" width="632" height="392" rx="18" fill="none" stroke="#bcc0ca" stroke-width="2"/>
+  <text x="330" y="102" text-anchor="middle" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="64" font-weight="700" fill="#2c2f3a">SilverNotes</text>
+  <text x="330" y="142" text-anchor="middle" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="19" fill="#7a7f8c">Drag SilverNotes into Applications</text>
+  
+  <g transform="translate(116,198) scale(0.125)">
+    <rect x="100" y="100" width="824" height="824" rx="185" fill="#e8eaef" stroke="#9ea3af" stroke-width="6"/>
+    <rect x="199" y="148" width="471" height="573" rx="26" fill="#b0b5c1" stroke="#8c929f" stroke-width="6"/>
+    <rect x="257" y="199" width="471" height="573" rx="26" fill="#d6dae2" stroke="#a8adb9" stroke-width="6"/>
+    <rect x="316" y="254" width="471" height="573" rx="26" fill="#ffffff" stroke="#b2b7c3" stroke-width="6"/>
+    <rect x="392" y="392" width="245" height="30" rx="15" fill="#3e424e"/>
+    <rect x="392" y="489" width="320" height="24" rx="12" fill="#b0b5c1"/>
+    <rect x="392" y="572" width="320" height="24" rx="12" fill="#b0b5c1"/>
+    <rect x="392" y="655" width="218" height="24" rx="12" fill="#b0b5c1"/>
+    <polygon points="693,254 787,348 693,348" fill="#dee1e8" stroke="#b2b7c3" stroke-width="6"/>
+  </g>
+  <text x="180" y="352" text-anchor="middle" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="14" fill="#2c2f3a">SilverNotes.app</text>
+  <line x1="262" y1="262" x2="382" y2="262" stroke="#969bA8" stroke-width="5"/>
+  <polygon points="398,262 376,249 376,275" fill="#969ba8"/>
+  <g transform="translate(416,214)">
+    <path d="M6 22 a8 8 0 0 1 8-8 h34 l14 14 h52 a8 8 0 0 1 8 8 v10 H6 z" fill="#a9c6e8" stroke="#7fa6d4" stroke-width="2"/>
+    <rect x="2" y="42" width="124" height="58" rx="8" fill="#c4dcf5" stroke="#7fa6d4" stroke-width="2"/>
+  </g>
+  <text x="480" y="352" text-anchor="middle" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="14" fill="#2c2f3a">Applications</text>
+  <text x="330" y="392" text-anchor="middle" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#7a7f8c">StarterDev · macOS 13 or later</text>
+</svg>

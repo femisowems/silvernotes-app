@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 380" role="img" aria-label="Uninstall SilverNotes dialog — keep my notes, remove everything, or cancel">
+  <rect width="560" height="380" fill="#eceef2"/>
+  <rect x="60" y="36" width="440" height="308" rx="16" fill="#f8f9fb" stroke="#c3c7d1" stroke-width="2"/>
+  
+  <g transform="translate(88,60) scale(0.0625)">
+    <rect x="100" y="100" width="824" height="824" rx="185" fill="#e8eaef" stroke="#9ea3af" stroke-width="6"/>
+    <rect x="199" y="148" width="471" height="573" rx="26" fill="#b0b5c1" stroke="#8c929f" stroke-width="6"/>
+    <rect x="257" y="199" width="471" height="573" rx="26" fill="#d6dae2" stroke="#a8adb9" stroke-width="6"/>
+    <rect x="316" y="254" width="471" height="573" rx="26" fill="#ffffff" stroke="#b2b7c3" stroke-width="6"/>
+    <rect x="392" y="392" width="245" height="30" rx="15" fill="#3e424e"/>
+    <rect x="392" y="489" width="320" height="24" rx="12" fill="#b0b5c1"/>
+    <rect x="392" y="572" width="320" height="24" rx="12" fill="#b0b5c1"/>
+    <rect x="392" y="655" width="218" height="24" rx="12" fill="#b0b5c1"/>
+    <polygon points="693,254 787,348 693,348" fill="#dee1e8" stroke="#b2b7c3" stroke-width="6"/>
+  </g>
+  <text x="168" y="92" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#2c2f3a">Uninstall SilverNotes?</text>
+  <text x="168" y="122" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="13.5" fill="#555a68">SilverNotes.app will be moved to the Trash.</text>
+  <text x="168" y="146" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="13.5" fill="#555a68">Keep my notes leaves your notes and settings</text>
+  <text x="168" y="166" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="13.5" fill="#555a68">on this Mac for a future install.</text>
+  <text x="168" y="196" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="13.5" fill="#555a68">Remove everything also moves your notes,</text>
+  <text x="168" y="216" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="13.5" fill="#555a68">preferences and caches to the Trash.</text>
+  <text x="168" y="246" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="13.5" fill="#555a68">Nothing is permanently deleted.</text>
+  <rect x="84" y="282" width="128" height="36" rx="9" fill="#2c2f3a"/>
+  <text x="148" y="305" text-anchor="middle" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#ffffff">Keep my notes</text>
+  <rect x="224" y="282" width="152" height="36" rx="9" fill="#ffffff" stroke="#b9bdc9" stroke-width="1.5"/>
+  <text x="300" y="305" text-anchor="middle" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="13.5" fill="#2c2f3a">Remove everything</text>
+  <rect x="388" y="282" width="88" height="36" rx="9" fill="#ffffff" stroke="#b9bdc9" stroke-width="1.5"/>
+  <text x="432" y="305" text-anchor="middle" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="13.5" fill="#2c2f3a">Cancel</text>
+</svg>

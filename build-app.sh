@@ -12,7 +12,7 @@ cd "$(dirname "$0")"
 
 APP_NAME="SilverNotes"
 BUNDLE_ID="io.starterdev.silvernotes"
-VERSION="0.9.1"
+VERSION="0.9.2"
 MIN_MACOS="13.0"
 DIST="dist"
 APP="$DIST/$APP_NAME.app"
@@ -82,6 +82,13 @@ if [ "${GITHUB_ACTIONS:-}" = "true" ] || [ "${SN_PROBE:-}" = "1" ]; then
   SN_PROBE_OUTPUT="$PROBE_DIR" SILVERNOTES_STORE_BASE="$(mktemp -d)" \
     "$APP/Contents/MacOS/$APP_NAME" --sn-probe \
     || echo "WARNING: CI probe reported failures — see the probe report in this log"
+fi
+
+# Release packaging (v0.9.2 Silver Minimal): DMG + uninstaller + app zip,
+# built and verified in CI. Lives here because the workflow file cannot
+# be edited by the GitHub App (no Workflows permission).
+if [ "${GITHUB_ACTIONS:-}" = "true" ] || [ "${SN_PACKAGE:-}" = "1" ]; then
+  bash scripts/package-release.sh
 fi
 
 echo ""
