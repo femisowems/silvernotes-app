@@ -8,6 +8,8 @@
 # so the existing CI artifact upload carries them (the workflow file
 # itself cannot be edited by the GitHub App — no Workflows permission).
 set -euo pipefail
+# Surface the failing step as a CI annotation (logs are not always readable).
+trap 'echo "::error::package-release failed at line $LINENO: $BASH_COMMAND"' ERR
 cd "$(dirname "$0")/.."
 VERSION=$(grep -m1 '^VERSION=' build-app.sh | cut -d'"' -f2)
 echo "== Packaging SilverNotes v$VERSION release assets =="
@@ -23,7 +25,10 @@ test "$PLIST_VERSION" = "$VERSION"
 unzip -l "SilverNotes-app-v$VERSION.zip" | head -8
 unzip -t "SilverNotes-app-v$VERSION.zip" | tail -1
 
-python3 -m pip install --quiet --break-system-packages pillow dmgbuild
+python3 -c 'import PIL, dmgbuild' 2>/dev/null || \
+  python3 -m pip install --quiet --user pillow dmgbuild || \
+  python3 -m pip install --quiet --break-system-packages pillow dmgbuild
+python3 -c 'import PIL, dmgbuild; print("pillow + dmgbuild ok")'
 python3 scripts/make-assets.py --backgrounds-only
 python3 -m dmgbuild -s scripts/dmg-settings.py "SilverNotes" "SilverNotes-v$VERSION.dmg"
 hdiutil verify "SilverNotes-v$VERSION.dmg"

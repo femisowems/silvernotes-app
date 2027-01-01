@@ -254,6 +254,10 @@ runs in CI on every build, ahead of the app build itself.
    block it — right-click the app and choose **Open**, then **Open**
    again in the dialog, or use System Settings → Privacy & Security →
    **Open Anyway**. You only do this once.
+
+<p align="center">
+  <img src="docs/install-dmg.svg" width="660" alt="SilverNotes installer window (Silver Minimal) — drag SilverNotes.app into Applications">
+</p>
 3. On first launch the panel slides in once, so you can see it. After
    that it starts hidden: look for the **thin sliver at the right edge
    of your screen, mid-height**, and the **note icon in the menu bar**.
@@ -277,6 +281,10 @@ everything**, quits SilverNotes, and moves the app to the Trash;
 "remove everything" also moves your notes, preferences, caches and
 saved state to the Trash. Nothing is permanently deleted — anything
 can be put back from the Trash.
+
+<p align="center">
+  <img src="docs/uninstaller.svg" width="560" alt="Uninstall SilverNotes dialog — Keep my notes, Remove everything, or Cancel">
+</p>
 
 ## How to use it
 
