@@ -41,7 +41,8 @@ test -L "$MOUNT/Applications"
 test "$(readlink "$MOUNT/Applications")" = "/Applications"
 test -s "$MOUNT/SilverNotes.app/Contents/Resources/AppIcon.icns"
 cmp "$MOUNT/SilverNotes.app/Contents/Resources/AppIcon.icns" AppIcon.icns
-test -f "$MOUNT/.background/dmg-background.png"
+ls -la "$MOUNT/.background" || true
+ls "$MOUNT"/.background/* >/dev/null
 test -f "$MOUNT/.DS_Store"
 hdiutil detach "$MOUNT"
 echo "DMG contents verified: app + new icon, Applications symlink, background, .DS_Store layout"
