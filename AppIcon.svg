@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="SilverNotes app icon — stacked silver and white note sheets">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6f7f9"/>
+      <stop offset="1" stop-color="#c6cad3"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)" stroke="#9ea3af" stroke-width="3"/>
+  <rect x="199" y="148" width="471" height="573" rx="26" fill="#b0b5c1" stroke="#8c929f" stroke-width="3"/>
+  <rect x="257" y="199" width="471" height="573" rx="26" fill="#d6dae2" stroke="#a8adb9" stroke-width="3"/>
+  <rect x="316" y="254" width="471" height="573" rx="26" fill="#ffffff" stroke="#b2b7c3" stroke-width="3"/>
+  <rect x="392" y="392" width="245" height="22" rx="11" fill="#3e424e"/>
+  <rect x="392" y="489" width="320" height="17" rx="8" fill="#b0b5c1"/>
+  <rect x="392" y="572" width="320" height="17" rx="8" fill="#b0b5c1"/>
+  <rect x="392" y="655" width="218" height="17" rx="8" fill="#b0b5c1"/>
+  <polygon points="693,254 787,348 693,348" fill="#dee1e8" stroke="#b2b7c3" stroke-width="3"/>
+</svg>
