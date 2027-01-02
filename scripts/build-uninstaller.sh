@@ -41,6 +41,6 @@ codesign --verify --deep --strict --verbose=2 "$APP"
 SIGN_INFO=$(codesign -dv "$APP" 2>&1)
 case "$SIGN_INFO" in *"Signature=adhoc"*) ;; *) echo "ERROR: uninstaller not ad-hoc signed" >&2; exit 1;; esac
 case "$SIGN_INFO" in *"Identifier=io.starterdev.silvernotes.uninstaller"*) ;; *) echo "ERROR: wrong uninstaller signing identifier" >&2; exit 1;; esac
-lipo -verify_arch arm64 x86_64 "$APP/Contents/MacOS/UninstallSilverNotes"
+lipo "$APP/Contents/MacOS/UninstallSilverNotes" -verify_arch arm64 x86_64
 echo "Signature verified: ad-hoc, universal (arm64 + x86_64)"
 echo "Done: $APP"
