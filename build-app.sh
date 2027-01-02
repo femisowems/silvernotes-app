@@ -85,6 +85,9 @@ codesign --verify --deep --strict --verbose=2 "$APP"
 SIGN_INFO=$(codesign -dv "$APP" 2>&1)
 case "$SIGN_INFO" in *"Signature=adhoc"*) ;; *) echo "ERROR: not ad-hoc signed" >&2; exit 1;; esac
 case "$SIGN_INFO" in *"Identifier=$BUNDLE_ID"*) ;; *) echo "ERROR: wrong signing identifier" >&2; exit 1;; esac
+echo "::notice::built binary: $BIN_PATH"
+lipo -info "$BIN_PATH" || true
+lipo -info "$APP/Contents/MacOS/$APP_NAME" || true
 lipo -verify_arch arm64 x86_64 "$APP/Contents/MacOS/$APP_NAME"
 echo "Signature verified: ad-hoc, $BUNDLE_ID, universal (arm64 + x86_64)"
 
