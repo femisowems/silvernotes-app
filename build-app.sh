@@ -8,6 +8,8 @@
 # Run on a Mac from inside the silvernotes-app folder:  ./build-app.sh
 # Result: dist/SilverNotes.app  (drag it into /Applications)
 set -euo pipefail
+# Surface the failing step as a CI annotation (logs are not always readable).
+trap 'echo "::error::build-app failed at line $LINENO: $BASH_COMMAND"' ERR
 cd "$(dirname "$0")"
 
 APP_NAME="SilverNotes"
