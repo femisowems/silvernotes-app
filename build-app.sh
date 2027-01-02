@@ -8,11 +8,13 @@
 # Run on a Mac from inside the silvernotes-app folder:  ./build-app.sh
 # Result: dist/SilverNotes.app  (drag it into /Applications)
 set -euo pipefail
+# Surface the failing step as a CI annotation (logs are not always readable).
+trap 'echo "::error::build-app failed at line $LINENO: $BASH_COMMAND"' ERR
 cd "$(dirname "$0")"
 
 APP_NAME="SilverNotes"
 BUNDLE_ID="io.starterdev.silvernotes"
-VERSION="0.9.2"
+VERSION="0.9.3"
 MIN_MACOS="13.0"
 DIST="dist"
 APP="$DIST/$APP_NAME.app"
@@ -28,9 +30,22 @@ if ! swift test; then
   exit 1
 fi
 
-echo "==> Building release binary (swift build -c release)…"
-swift build -c release
-BIN_PATH="$(swift build -c release --show-bin-path)/$APP_NAME"
+echo "==> Building universal release binary (arm64 + x86_64)…"
+# Universal is an adopted requirement (macOS 13+, Apple silicon AND
+# Intel). A plain `swift build -c release` on the arm64 CI runner
+# silently produced an arm64-only app through v0.9.2 — Intel Macs
+# could not run it at all. Both --arch flags make SwiftPM lipo the
+# two slices into one fat binary.
+# NOTE: `swift build --arch arm64 --arch x86_64` did NOT produce a
+# fat binary on the CI toolchain (lipo gate caught it, Jan 2) — build
+# each triple separately and lipo them together explicitly.
+swift build -c release --triple arm64-apple-macosx13.0
+swift build -c release --triple x86_64-apple-macosx13.0
+ARM_BIN="$(swift build -c release --triple arm64-apple-macosx13.0 --show-bin-path)/$APP_NAME"
+X86_BIN="$(swift build -c release --triple x86_64-apple-macosx13.0 --show-bin-path)/$APP_NAME"
+BIN_PATH="$(mktemp -d)/$APP_NAME"
+lipo -create "$ARM_BIN" "$X86_BIN" -output "$BIN_PATH"
+chmod +x "$BIN_PATH"
 if [ ! -f "$BIN_PATH" ]; then
   echo "ERROR: built binary not found at $BIN_PATH" >&2
   exit 1
@@ -66,7 +81,20 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 echo "==> Ad-hoc signing (so macOS will run your own build)…"
+# Signing is the LAST bundle mutation: icon, Info.plist and the
+# universal binary are all in place above, and nothing below writes
+# into $APP. An unsigned or modified-after-signing bundle is what
+# Gatekeeper reports as "damaged" (RingLater, Jan 2 2027) — so verify
+# the seal here and fail the build if it does not hold. Ad-hoc means
+# no Developer ID / notarization: `spctl --assess` will still reject
+# it, which is expected; right-click > Open is the first-launch path.
 codesign --force --deep --sign - "$APP"
+codesign --verify --deep --strict --verbose=2 "$APP"
+SIGN_INFO=$(codesign -dv "$APP" 2>&1)
+case "$SIGN_INFO" in *"Signature=adhoc"*) ;; *) echo "ERROR: not ad-hoc signed" >&2; exit 1;; esac
+case "$SIGN_INFO" in *"Identifier=$BUNDLE_ID"*) ;; *) echo "ERROR: wrong signing identifier" >&2; exit 1;; esac
+lipo "$APP/Contents/MacOS/$APP_NAME" -verify_arch arm64 x86_64
+echo "Signature verified: ad-hoc, $BUNDLE_ID, universal (arm64 + x86_64)"
 
 # CI probe: on GitHub Actions (or with SN_PROBE=1), launch the built
 # app in --sn-probe mode against a throwaway store. It drives the real

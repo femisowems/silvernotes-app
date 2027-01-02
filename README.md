@@ -7,15 +7,15 @@
 <p align="center"><strong>Notes that live at the edge of your screen — one gesture away, never in your way.</strong></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.9.2-e4572e.svg" alt="Latest version">
+  <img src="https://img.shields.io/badge/version-v0.9.3-e4572e.svg" alt="Latest version">
   <img src="https://img.shields.io/badge/macOS-13%2B-silver" alt="macOS 13 or later">
   <img src="https://img.shields.io/badge/Swift-AppKit-orange" alt="Swift and AppKit">
   <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No dependencies">
 </p>
 
 <p align="center">
-  <a href="https://github.com/femisowems/silvernotes-app/releases/download/v0.9.2/SilverNotes-v0.9.2.dmg"><img src="https://img.shields.io/badge/Download-SilverNotes%20v0.9.2%20DMG-e4572e?style=for-the-badge" alt="Download SilverNotes v0.9.2 DMG"></a>
-  <a href="https://github.com/femisowems/silvernotes-app/releases/download/v0.9.2/SilverNotes-Uninstaller-v0.9.2.zip"><img src="https://img.shields.io/badge/Uninstaller-v0.9.2-silver?style=for-the-badge" alt="Download the SilverNotes uninstaller"></a>
+  <a href="https://github.com/femisowems/silvernotes-app/releases/download/v0.9.3/SilverNotes-v0.9.3.dmg"><img src="https://img.shields.io/badge/Download-SilverNotes%20v0.9.3%20DMG-e4572e?style=for-the-badge" alt="Download SilverNotes v0.9.3 DMG"></a>
+  <a href="https://github.com/femisowems/silvernotes-app/releases/download/v0.9.3/SilverNotes-Uninstaller-v0.9.3.zip"><img src="https://img.shields.io/badge/Uninstaller-v0.9.3-silver?style=for-the-badge" alt="Download the SilverNotes uninstaller"></a>
 </p>
 
 <p align="center"><strong>macOS 13+</strong> · Drag SilverNotes.app to Applications · First launch: right-click → <strong>Open</strong></p>
@@ -35,16 +35,21 @@ notes.)
 accent. Silver, Refined is the classic alternate, switchable in
 Settings → Appearance.)*
 
-> 🚧 **Work in progress** — SilverNotes is at **v0.9.2**, which
-> added the Silver Minimal installer (designed DMG, drag to
-> Applications), an uninstaller that keeps your notes by default,
-> and a stacked-sheets app icon — on top of **Paper & Ember** as
-> the default look (v0.9.0) and themed Settings controls
-> (v0.9.1). Builds are CI-built (test suite + a CI probe that
-> renders the real panel); on-device confirmation of v0.9.2 is
-> still pending, so features, behaviour and this README may
-> change between versions, and things may break. The full version
-> history is in [Honest status](#honest-status).
+> 🚧 **Work in progress** — SilverNotes is at **v0.9.3**, a
+> signing/compatibility fix: the app is now a true Universal
+> binary (Apple silicon + Intel — earlier builds were Apple
+> silicon only despite saying otherwise) and CI verifies the
+> ad-hoc code signature of the app, the DMG copy and the
+> uninstaller before anything ships. v0.9.2 added the Silver
+> Minimal installer (designed DMG, drag to Applications), an
+> uninstaller that keeps your notes by default, and a
+> stacked-sheets app icon — on top of **Paper & Ember** as the
+> default look (v0.9.0) and themed Settings controls (v0.9.1).
+> Builds are CI-built (test suite + a CI probe that renders the
+> real panel); on-device confirmation is still pending, so
+> features, behaviour and this README may change between
+> versions, and things may break. The full version history is
+> in [Honest status](#honest-status).
 
 ---
 
@@ -208,7 +213,7 @@ Settings → Appearance.)*
 
 ## Installing
 
-1. Download [**SilverNotes-v0.9.2.dmg**](https://github.com/femisowems/silvernotes-app/releases/download/v0.9.2/SilverNotes-v0.9.2.dmg)
+1. Download [**SilverNotes-v0.9.3.dmg**](https://github.com/femisowems/silvernotes-app/releases/download/v0.9.3/SilverNotes-v0.9.3.dmg)
    (also on the [latest release](https://github.com/femisowems/silvernotes-app/releases/latest))
    and open it. (Building from source, below, also works.)
 2. Drag **SilverNotes.app** into the Applications folder shortcut in
@@ -223,7 +228,7 @@ Settings → Appearance.)*
 </p>
 
 <p align="center">
-  <img src="https://github.com/femisowems/silvernotes-app/releases/download/v0.9.2/SilverNotes-install.gif" width="660" alt="Installing SilverNotes — drag SilverNotes.app into Applications, then right-click and Open on first launch">
+  <img src="https://github.com/femisowems/silvernotes-app/releases/download/v0.9.3/SilverNotes-install.gif" width="660" alt="Installing SilverNotes — drag SilverNotes.app into Applications, then right-click and Open on first launch">
 </p>
 3. On first launch the panel slides in once, so you can see it. After
    that it starts hidden: look for the **thin sliver at the right edge
@@ -239,7 +244,7 @@ with the new build, launch it. Either way, your notes are not
 inside the app — they live in Application Support (below) and are
 untouched by replacing the app.
 
-**Uninstalling:** download [**SilverNotes-Uninstaller-v0.9.2.zip**](https://github.com/femisowems/silvernotes-app/releases/download/v0.9.2/SilverNotes-Uninstaller-v0.9.2.zip)
+**Uninstalling:** download [**SilverNotes-Uninstaller-v0.9.3.zip**](https://github.com/femisowems/silvernotes-app/releases/download/v0.9.3/SilverNotes-Uninstaller-v0.9.3.zip)
 from the same release, unzip it, and double-click **Uninstall
 SilverNotes.app** (right-click → **Open** the first time, as above).
 It asks whether to **keep your notes** (the default — notes and
@@ -432,6 +437,21 @@ that folder and everything is gone.
 - **Gatekeeper blocks the first open** — the build is ad-hoc signed,
   not notarized (yet — see ROADMAP.md). Right-click the app → Open →
   Open. Needed once.
+- **macOS says the app "is damaged and can't be opened"** — that is
+  Gatekeeper's message for a quarantined app it cannot verify, and
+  it can appear for ad-hoc signed apps even when the signature is
+  intact (CI verifies the signature of every shipped copy). If
+  right-click → Open and Privacy & Security → Open Anyway do not
+  clear it, remove the download quarantine flag in Terminal, then
+  open the app normally:
+
+  ```bash
+  xattr -dr com.apple.quarantine /Applications/SilverNotes.app
+  ```
+
+  The same applies to the uninstaller:
+  `xattr -dr com.apple.quarantine "/path/to/Uninstall SilverNotes.app"`.
+  Only do this for a copy you downloaded from this repo's releases.
 - **Quit it fully** — menu-bar note icon → Quit SilverNotes, or
   `pkill -x SilverNotes` in Terminal.
 - **Run it from Terminal to see its log lines** —
@@ -444,6 +464,18 @@ that folder and everything is gone.
 
 ## Honest status
 
+- **v0.9.3 (January 2, 2027) — Universal binary + signature
+  verification, CI-built, on-device confirmation pending.** A
+  signing audit (prompted by an unsigned build elsewhere being
+  called "damaged" by Gatekeeper) proved the v0.9.2 app and
+  uninstaller were correctly ad-hoc signed with sealed resources —
+  but found the main app was arm64-only, not the Universal binary
+  the README claimed, and that CI never verified any signature.
+  v0.9.3 builds arm64 + x86_64, and the build/package scripts now
+  fail unless `codesign --verify --deep --strict` passes and both
+  architectures are present — for the app, the updater-zip copy,
+  the DMG copy and the uninstaller. Still ad-hoc signed, not
+  notarized: first launch is right-click → Open.
 - **v0.9.2 (January 1, 2027) — Silver Minimal installer,
   uninstaller and icon, CI-built, on-device confirmation pending.**
   Design C from the Jan 1 mockup round: a typographic silver DMG
