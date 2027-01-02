@@ -36,8 +36,16 @@ echo "==> Building universal release binary (arm64 + x86_64)…"
 # silently produced an arm64-only app through v0.9.2 — Intel Macs
 # could not run it at all. Both --arch flags make SwiftPM lipo the
 # two slices into one fat binary.
-swift build -c release --arch arm64 --arch x86_64
-BIN_PATH="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/$APP_NAME"
+# NOTE: `swift build --arch arm64 --arch x86_64` did NOT produce a
+# fat binary on the CI toolchain (lipo gate caught it, Jan 2) — build
+# each triple separately and lipo them together explicitly.
+swift build -c release --triple arm64-apple-macosx13.0
+swift build -c release --triple x86_64-apple-macosx13.0
+ARM_BIN="$(swift build -c release --triple arm64-apple-macosx13.0 --show-bin-path)/$APP_NAME"
+X86_BIN="$(swift build -c release --triple x86_64-apple-macosx13.0 --show-bin-path)/$APP_NAME"
+BIN_PATH="$(mktemp -d)/$APP_NAME"
+lipo -create "$ARM_BIN" "$X86_BIN" -output "$BIN_PATH"
+chmod +x "$BIN_PATH"
 if [ ! -f "$BIN_PATH" ]; then
   echo "ERROR: built binary not found at $BIN_PATH" >&2
   exit 1
@@ -85,9 +93,6 @@ codesign --verify --deep --strict --verbose=2 "$APP"
 SIGN_INFO=$(codesign -dv "$APP" 2>&1)
 case "$SIGN_INFO" in *"Signature=adhoc"*) ;; *) echo "ERROR: not ad-hoc signed" >&2; exit 1;; esac
 case "$SIGN_INFO" in *"Identifier=$BUNDLE_ID"*) ;; *) echo "ERROR: wrong signing identifier" >&2; exit 1;; esac
-echo "::notice::built binary: $BIN_PATH"
-lipo -info "$BIN_PATH" || true
-lipo -info "$APP/Contents/MacOS/$APP_NAME" || true
 lipo -verify_arch arm64 x86_64 "$APP/Contents/MacOS/$APP_NAME"
 echo "Signature verified: ad-hoc, $BUNDLE_ID, universal (arm64 + x86_64)"
 
