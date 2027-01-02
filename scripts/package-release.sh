@@ -76,7 +76,12 @@ Uninstall SilverNotes
 ======================
 Double-click "Uninstall SilverNotes.app". It is ad-hoc signed
 (not notarized), so on first launch macOS may block it:
-right-click the app and choose Open, then Open again.
+right-click the app and choose Open, then Open again. If macOS
+instead says it "is damaged and can't be opened", remove the
+download quarantine flag in Terminal, then open it normally:
+  xattr -dr com.apple.quarantine "/path/to/Uninstall SilverNotes.app"
+Only do this for a copy downloaded from the SilverNotes
+releases on GitHub.
 
 It asks whether to keep your notes (default) or remove
 everything, quits SilverNotes, and moves SilverNotes.app to
