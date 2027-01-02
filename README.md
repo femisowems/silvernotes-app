@@ -13,8 +13,15 @@
   <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No dependencies">
 </p>
 
+<p align="center">
+  <a href="https://github.com/femisowems/silvernotes-app/releases/download/v0.9.2/SilverNotes-v0.9.2.dmg"><img src="https://img.shields.io/badge/Download-SilverNotes%20v0.9.2%20DMG-e4572e?style=for-the-badge" alt="Download SilverNotes v0.9.2 DMG"></a>
+  <a href="https://github.com/femisowems/silvernotes-app/releases/download/v0.9.2/SilverNotes-Uninstaller-v0.9.2.zip"><img src="https://img.shields.io/badge/Uninstaller-v0.9.2-silver?style=for-the-badge" alt="Download the SilverNotes uninstaller"></a>
+</p>
+
+<p align="center"><strong>macOS 13+</strong> · Drag SilverNotes.app to Applications · First launch: right-click → <strong>Open</strong></p>
+
 SilverNotes is a tiny macOS app that keeps your notes in a panel docked to
-the edge of your screen. The panel stays hidden — just a thin silver sliver
+the edge of your screen. The panel stays hidden — just a thin sliver
 at the edge — and slides in over whatever you are doing, including
 full-screen apps, when you push your pointer to the edge, press a global
 shortcut, or click the sliver. Click anywhere else and it slides away,
@@ -24,36 +31,20 @@ they never leave the machine. (The one network call the app makes is
 checking GitHub for updates, and it carries nothing about you or your
 notes.)
 
-*(Silver, for the light silver-grey panel the notes live on.)*
+*(Paper & Ember is the default look — warm ivory with an ember
+accent. Silver, Refined is the classic alternate, switchable in
+Settings → Appearance.)*
 
-> 🚧 **Work in progress** — SilverNotes is at **v0.9.2**: a
-> Silver Minimal installer (designed DMG, drag to Applications),
-> an uninstaller that keeps your notes by default, and a new
-> stacked-sheets app icon (v0.9.2) on top of v0.9.1, where the
-> Settings controls are drawn from the theme itself (v0.9.1 —
-> espresso segmented controls, accent-bar sidebar, palette-card
-> theme picker, drawn checkboxes and buttons, key-cap shortcut
-> recorders) on top of v0.9.0's ground-up theme system with
-> **Paper & Ember** as the new default
-> look (warm ivory, ember accent, espresso dark mode) and
-> **Silver, Refined** as the classic alternate, switchable live in
-> Settings → Appearance — on top of v0.8.0's capture bundle
-> (global capture hotkeys, move-to-folder, colour-code swatches,
-> export-as-image, ⌘K links and ⌘-click Quick Copy) and the
-> v0.7.4–v0.7.15 run: the native-toolbar header, Settings
-> Variation A, the inline formatting strip, the folded-checklist
-> summary, and the checklist fixes Femi confirmed on his Mac.
-> The MVP is **confirmed working** on a real Mac (MacBook Air,
-> macOS 26) as of November 25, 2026; v0.5.0 arrived there through
-> the app's own Check for Updates, the self-update path confirmed
-> end to end, and v0.7.8 and the v0.7.11 checkbox fix are
-> confirmed on device too. Later releases are CI-built (test
-> suite + a CI probe that renders the real panel on every build);
-> their on-device confirmation rides the milestone capture round
-> (see the [status notes](#honest-status)). Features, behaviour
-> and this README may change between versions, and things may
-> break. Nothing below claims a feature "works" beyond what the
-> code does; the [status notes](#honest-status) are kept current.
+> 🚧 **Work in progress** — SilverNotes is at **v0.9.2**, which
+> added the Silver Minimal installer (designed DMG, drag to
+> Applications), an uninstaller that keeps your notes by default,
+> and a stacked-sheets app icon — on top of **Paper & Ember** as
+> the default look (v0.9.0) and themed Settings controls
+> (v0.9.1). Builds are CI-built (test suite + a CI probe that
+> renders the real panel); on-device confirmation of v0.9.2 is
+> still pending, so features, behaviour and this README may
+> change between versions, and things may break. The full version
+> history is in [Honest status](#honest-status).
 
 ---
 
@@ -215,39 +206,11 @@ notes.)
   No Apple Developer account, no App Store, no paid enrolment — the
   build is ad-hoc signed for your own machine.
 
-## Building from source
-
-```bash
-git clone https://github.com/femisowems/silvernotes-app.git
-cd silvernotes-app
-./build-app.sh   # runs the tests, then builds the release binary and assembles dist/SilverNotes.app
-```
-
-`build-app.sh` first runs the test suite (`swift test`) and
-**aborts the build if any test fails**; only then does it run
-`swift build -c release`, wrap the binary in a `SilverNotes.app`
-bundle (bundle id `io.starterdev.silvernotes`, `LSUIElement`,
-minimum macOS 13.0, app icon included), and ad-hoc codesign it.
-Or open `Package.swift` in Xcode and press ⌘R — the package has
-**zero dependencies** to resolve.
-
-The test suite (`Tests/SilverNotesTests/`, 100+ XCTest cases) covers
-the store (counts, lifecycle, persistence), the Markdown engine's
-render invariants, and list population — the panel controller
-driven headlessly, asserting the card stack actually fills. It
-runs in CI on every build, ahead of the app build itself.
-
-> **Restoring from this repo:** the icon binaries (`AppIcon.icns`, the
-> icon source PNGs) are stored as base64 text (`*.b64`) because the
-> backup channel is text-only. Decode them back before building —
-> see [RESTORE-NOTES.md](RESTORE-NOTES.md). Everything else in the
-> repo is the file itself.
-
 ## Installing
 
-1. Download **SilverNotes-v0.9.2.dmg** from the
-   [latest release](https://github.com/femisowems/silvernotes-app/releases/latest)
-   and open it. (Building from source, above, also works.)
+1. Download [**SilverNotes-v0.9.2.dmg**](https://github.com/femisowems/silvernotes-app/releases/download/v0.9.2/SilverNotes-v0.9.2.dmg)
+   (also on the [latest release](https://github.com/femisowems/silvernotes-app/releases/latest))
+   and open it. (Building from source, below, also works.)
 2. Drag **SilverNotes.app** into the Applications folder shortcut in
    the installer window, then double-click it in Applications. The
    app is ad-hoc signed (not notarized), so on first launch macOS may
@@ -276,8 +239,8 @@ with the new build, launch it. Either way, your notes are not
 inside the app — they live in Application Support (below) and are
 untouched by replacing the app.
 
-**Uninstalling:** download **SilverNotes-Uninstaller-v0.9.2.zip** from
-the same release, unzip it, and double-click **Uninstall
+**Uninstalling:** download [**SilverNotes-Uninstaller-v0.9.2.zip**](https://github.com/femisowems/silvernotes-app/releases/download/v0.9.2/SilverNotes-Uninstaller-v0.9.2.zip)
+from the same release, unzip it, and double-click **Uninstall
 SilverNotes.app** (right-click → **Open** the first time, as above).
 It asks whether to **keep your notes** (the default — notes and
 settings stay on your Mac for a future install) or **remove
@@ -289,6 +252,34 @@ can be put back from the Trash.
 <p align="center">
   <img src="docs/uninstaller.svg" width="560" alt="Uninstall SilverNotes dialog — Keep my notes, Remove everything, or Cancel">
 </p>
+
+## Building from source
+
+```bash
+git clone https://github.com/femisowems/silvernotes-app.git
+cd silvernotes-app
+./build-app.sh   # runs the tests, then builds the release binary and assembles dist/SilverNotes.app
+```
+
+`build-app.sh` first runs the test suite (`swift test`) and
+**aborts the build if any test fails**; only then does it run
+`swift build -c release`, wrap the binary in a `SilverNotes.app`
+bundle (bundle id `io.starterdev.silvernotes`, `LSUIElement`,
+minimum macOS 13.0, app icon included), and ad-hoc codesign it.
+Or open `Package.swift` in Xcode and press ⌘R — the package has
+**zero dependencies** to resolve.
+
+The test suite (`Tests/SilverNotesTests/`, 100+ XCTest cases) covers
+the store (counts, lifecycle, persistence), the Markdown engine's
+render invariants, and list population — the panel controller
+driven headlessly, asserting the card stack actually fills. It
+runs in CI on every build, ahead of the app build itself.
+
+> **Restoring from this repo:** the icon binaries (`AppIcon.icns`, the
+> icon source PNGs) are stored as base64 text (`*.b64`) because the
+> backup channel is text-only. Decode them back before building —
+> see [RESTORE-NOTES.md](RESTORE-NOTES.md). Everything else in the
+> repo is the file itself.
 
 ## How to use it
 
@@ -719,4 +710,4 @@ that folder and everything is gone.
 
 ---
 
-Built by [Femi Sowemimo](https://github.com/femisowems) (StarterDev).
+Developed by **StarterDev** — [Femi Sowemimo](https://github.com/femisowems).
