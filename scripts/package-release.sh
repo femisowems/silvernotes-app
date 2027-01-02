@@ -21,9 +21,27 @@ PLIST_VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' \
 echo "bundle version: $PLIST_VERSION (expected $VERSION)"
 test "$PLIST_VERSION" = "$VERSION"
 
+# Signature gate (Jan 2 2027 audit): packaging must never ship an
+# unsigned or modified-after-signing bundle — that is the Gatekeeper
+# "app is damaged" failure. Verify the app as built, the copy inside
+# the updater zip, the copy inside the DMG, and the uninstaller.
+verify_signed() {
+  codesign --verify --deep --strict --verbose=2 "$1"
+  codesign -dv "$1" 2>&1 | grep -q '^Signature=adhoc$'
+  lipo -verify_arch arm64 x86_64 "$1/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$1/Contents/Info.plist")"
+  echo "signature verified (ad-hoc, universal): $1"
+}
+verify_signed dist/SilverNotes.app
+
 (cd dist && zip -qr "../SilverNotes-app-v$VERSION.zip" SilverNotes.app)
 unzip -l "SilverNotes-app-v$VERSION.zip" | head -8
 unzip -t "SilverNotes-app-v$VERSION.zip" | tail -1
+ZIPCHECK=$(mktemp -d)
+ditto -x -k "SilverNotes-app-v$VERSION.zip" "$ZIPCHECK"
+verify_signed "$ZIPCHECK/SilverNotes.app"
+cmp "$ZIPCHECK/SilverNotes.app/Contents/MacOS/SilverNotes" \
+    dist/SilverNotes.app/Contents/MacOS/SilverNotes
+rm -rf "$ZIPCHECK"
 
 python3 -c 'import PIL, dmgbuild' 2>/dev/null || \
   python3 -m pip install --quiet --user pillow dmgbuild || \
@@ -41,6 +59,9 @@ test -L "$MOUNT/Applications"
 test "$(readlink "$MOUNT/Applications")" = "/Applications"
 test -s "$MOUNT/SilverNotes.app/Contents/Resources/AppIcon.icns"
 cmp "$MOUNT/SilverNotes.app/Contents/Resources/AppIcon.icns" AppIcon.icns
+verify_signed "$MOUNT/SilverNotes.app"
+cmp "$MOUNT/SilverNotes.app/Contents/MacOS/SilverNotes" \
+    dist/SilverNotes.app/Contents/MacOS/SilverNotes
 echo "::notice::DMG root listing: $(ls -a "$MOUNT" | tr '\n' ' ')"
 find "$MOUNT" -maxdepth 2 -name '*background*' -print
 test -n "$(find "$MOUNT" -maxdepth 2 -name '*background*' -print -quit)"
@@ -49,6 +70,7 @@ hdiutil detach "$MOUNT"
 echo "DMG contents verified: app + new icon, Applications symlink, background, .DS_Store layout"
 
 bash scripts/build-uninstaller.sh
+verify_signed "dist/Uninstall SilverNotes.app"
 cat > dist/README-uninstall.txt <<'EOF'
 Uninstall SilverNotes
 ======================
@@ -66,6 +88,10 @@ EOF
 (cd dist && zip -qr "../SilverNotes-Uninstaller-v$VERSION.zip" \
   "Uninstall SilverNotes.app" README-uninstall.txt)
 unzip -l "SilverNotes-Uninstaller-v$VERSION.zip"
+UNCHECK=$(mktemp -d)
+ditto -x -k "SilverNotes-Uninstaller-v$VERSION.zip" "$UNCHECK"
+verify_signed "$UNCHECK/Uninstall SilverNotes.app"
+rm -rf "$UNCHECK"
 
 # README install GIF, rendered from the shipped C assets; published as a
 # release asset (binary, so it cannot ride the text-only repo push) and

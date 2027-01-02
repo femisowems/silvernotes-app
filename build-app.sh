@@ -12,7 +12,7 @@ cd "$(dirname "$0")"
 
 APP_NAME="SilverNotes"
 BUNDLE_ID="io.starterdev.silvernotes"
-VERSION="0.9.2"
+VERSION="0.9.3"
 MIN_MACOS="13.0"
 DIST="dist"
 APP="$DIST/$APP_NAME.app"
@@ -28,9 +28,14 @@ if ! swift test; then
   exit 1
 fi
 
-echo "==> Building release binary (swift build -c release)…"
-swift build -c release
-BIN_PATH="$(swift build -c release --show-bin-path)/$APP_NAME"
+echo "==> Building universal release binary (arm64 + x86_64)…"
+# Universal is an adopted requirement (macOS 13+, Apple silicon AND
+# Intel). A plain `swift build -c release` on the arm64 CI runner
+# silently produced an arm64-only app through v0.9.2 — Intel Macs
+# could not run it at all. Both --arch flags make SwiftPM lipo the
+# two slices into one fat binary.
+swift build -c release --arch arm64 --arch x86_64
+BIN_PATH="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/$APP_NAME"
 if [ ! -f "$BIN_PATH" ]; then
   echo "ERROR: built binary not found at $BIN_PATH" >&2
   exit 1
@@ -66,7 +71,19 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 echo "==> Ad-hoc signing (so macOS will run your own build)…"
+# Signing is the LAST bundle mutation: icon, Info.plist and the
+# universal binary are all in place above, and nothing below writes
+# into $APP. An unsigned or modified-after-signing bundle is what
+# Gatekeeper reports as "damaged" (RingLater, Jan 2 2027) — so verify
+# the seal here and fail the build if it does not hold. Ad-hoc means
+# no Developer ID / notarization: `spctl --assess` will still reject
+# it, which is expected; right-click > Open is the first-launch path.
 codesign --force --deep --sign - "$APP"
+codesign --verify --deep --strict --verbose=2 "$APP"
+codesign -dv "$APP" 2>&1 | grep -q '^Signature=adhoc$'
+codesign -dv "$APP" 2>&1 | grep -q "^Identifier=$BUNDLE_ID$"
+lipo -verify_arch arm64 x86_64 "$APP/Contents/MacOS/$APP_NAME"
+echo "Signature verified: ad-hoc, $BUNDLE_ID, universal (arm64 + x86_64)"
 
 # CI probe: on GitHub Actions (or with SN_PROBE=1), launch the built
 # app in --sn-probe mode against a throwaway store. It drives the real
