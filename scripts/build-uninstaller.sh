@@ -38,8 +38,9 @@ PLIST
 # "damaged". Ad-hoc: right-click > Open on first launch.
 codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
-codesign -dv "$APP" 2>&1 | grep -q '^Signature=adhoc$'
-codesign -dv "$APP" 2>&1 | grep -q '^Identifier=io.starterdev.silvernotes.uninstaller$'
+SIGN_INFO=$(codesign -dv "$APP" 2>&1)
+case "$SIGN_INFO" in *"Signature=adhoc"*) ;; *) echo "ERROR: uninstaller not ad-hoc signed" >&2; exit 1;; esac
+case "$SIGN_INFO" in *"Identifier=io.starterdev.silvernotes.uninstaller"*) ;; *) echo "ERROR: wrong uninstaller signing identifier" >&2; exit 1;; esac
 lipo -verify_arch arm64 x86_64 "$APP/Contents/MacOS/UninstallSilverNotes"
 echo "Signature verified: ad-hoc, universal (arm64 + x86_64)"
 echo "Done: $APP"

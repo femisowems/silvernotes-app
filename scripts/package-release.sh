@@ -27,7 +27,8 @@ test "$PLIST_VERSION" = "$VERSION"
 # the updater zip, the copy inside the DMG, and the uninstaller.
 verify_signed() {
   codesign --verify --deep --strict --verbose=2 "$1"
-  codesign -dv "$1" 2>&1 | grep -q '^Signature=adhoc$'
+  local info; info=$(codesign -dv "$1" 2>&1)
+  case "$info" in *"Signature=adhoc"*) ;; *) echo "ERROR: not ad-hoc signed: $1" >&2; return 1;; esac
   lipo -verify_arch arm64 x86_64 "$1/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$1/Contents/Info.plist")"
   echo "signature verified (ad-hoc, universal): $1"
 }
